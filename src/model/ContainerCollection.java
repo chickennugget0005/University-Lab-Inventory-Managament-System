@@ -3,7 +3,7 @@ import java.util.ArrayList;
 
 public class ContainerCollection {
     //attributes
-    private int collectionID;
+    private int collectionID; //TODO: NOT SURE WHAT TO DO WITH THIS BC ITS NOT USED IN THE CURRENT IMPLEMENTATION, MAYBE REMOVE IT OR USE IT FOR SOMETHING ELSE
     private String name;
     private ArrayList<Container> containers;
     private Room parentRoom;
