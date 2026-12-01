@@ -3,13 +3,11 @@ package src.ui;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
-
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-
 import src.model.ConsumableItem;
 import src.model.Item;
 import src.model.ReusableItem;
@@ -24,6 +22,8 @@ public class ItemDetailPanel extends JPanel {
     private final JLabel titleLabel;
     /** Displays the selected item's read-only details. */
     private final JTextArea detailArea;
+
+    private Item currenItem;
 
     /** Creates an initially empty detail view. */
     public ItemDetailPanel() {
@@ -57,6 +57,8 @@ public class ItemDetailPanel extends JPanel {
             return;
         }
 
+        currenItem = item;
+
         titleLabel.setText(item.getName());
         StringBuilder details = new StringBuilder();
         // Show common fields first, then type-specific properties for each inventory item.
@@ -85,7 +87,14 @@ public class ItemDetailPanel extends JPanel {
 
     /** Clears the item details and restores the empty-state message. */
     public void clear() {
+        currenItem = null;
+        
         titleLabel.setText("No item selected");
         detailArea.setText("Select an item to view its details.");
+    }
+
+    //getter to obtian selected item
+    public Item getItem() {
+        return currenItem;
     }
 }

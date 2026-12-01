@@ -8,13 +8,13 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
-
 import src.controller.AppController;
 import src.model.Container;
 import src.model.ContainerCollection;
@@ -87,7 +87,35 @@ public class MainScreen extends JFrame {
                 new ChangeLogScreen(controller, member).setVisible(true);
             });
             controls.add(log);
+
+            //add the item removal button only from the perspective of an admin
+            JButton removeItem = new JButton("Remove Item");
+            removeItem.addActionListener(event -> {
+                Item item = detailPanel.getItem();
+                if(item == null) {
+                    JOptionPane.showMessageDialog(this, "Select an item first.", "Remove Item", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                
+                //confirm via dialog before removing selected item
+                int choice = JOptionPane.showConfirmDialog(this, "Remove this item?\n\nName: " + item.getName() + "\nID: " + item.getItemID() + "\nLocation: " + item.getPath(), "Confirm Removal", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                if(choice != JOptionPane.YES_OPTION) {
+                    return;
+                }
+
+                //perform action and report status
+                try {
+                    controller.removeItem(member, item);
+                    JOptionPane.showMessageDialog(this, item.getName() + " was removed.", "Remove Item", JOptionPane.INFORMATION_MESSAGE);
+                } catch (IllegalArgumentException | IllegalStateException | SecurityException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Remove Item", JOptionPane.ERROR_MESSAGE);
+                }
+
+                refresh(member, controller);
+            });
+            controls.add(removeItem);
         }
+
         JButton logout = new JButton("Logout");
         logout.addActionListener(event -> {
             // Dispose child windows so admin previews cannot stay open after logout.
@@ -124,6 +152,12 @@ public class MainScreen extends JFrame {
             for (Container container : room.getContainers()) addContainer(roomNode, container);
         }
         return root;
+    }
+
+    //refresh the screen with the latest state of the inventory
+    private void refresh(Member member, AppController controller) {
+        dispose();
+        new MainScreen(member, controller).setVisible(true);
     }
 
     private void addContainer(DefaultMutableTreeNode parent, Container container) {

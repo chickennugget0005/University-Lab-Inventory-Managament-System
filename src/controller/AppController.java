@@ -1,36 +1,38 @@
 package src.controller;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Locale;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.io.IOException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
-
+import src.model.ChangeLog;
+import src.model.ChangeLogEntry;
 import src.model.ConsumableItem;
-import src.model.ReusableItem;
 import src.model.Container;
 import src.model.ContainerCollection;
+import src.model.InventoryManager;
 import src.model.Item;
 import src.model.Lab;
 import src.model.Member;
 import src.model.MemberManager;
-import src.model.ChangeLogEntry;
+import src.model.ReusableItem;
 import src.model.Room;
+import src.storage.ChangeLogFileManager;
 import src.storage.LabFileManager;
 import src.storage.MemberFileManager;
-import src.storage.ChangeLogFileManager;
 
 
 // Connects the graphical interface to lab data and the member database.
 public class AppController {
     private Lab currentLab;
+    private InventoryManager inventoryManager;
     private final List<Member> members;
     // R8.1: The system shall display user management functions only to authorized Administrators. 
     // R9.1: The system shall display user management functions only to authorized Administrators.
@@ -90,6 +92,8 @@ public class AppController {
         if (demoMode) {
             currentLab = createDefaultLab(currentLab.getName());
         }
+
+        inventoryManager = new InventoryManager(currentLab, new ChangeLog(), new LabFileManager());
     }
 
     public boolean isDemoMode() {
@@ -152,6 +156,7 @@ public class AppController {
 
         // Only commit the new state in memory once both files are saved.
         currentLab = newLab;
+        inventoryManager = new InventoryManager(currentLab, new ChangeLog(), new LabFileManager());
         members.clear();
         members.addAll(initialMembers);
         setupRequired = false;
@@ -290,6 +295,57 @@ public class AppController {
         members.addAll(updated);
     }
 
+    //match admin check but for non admin-only functions
+    //more insurace of security other than just obsfucation
+    public synchronized void requireLogin(Member member) {
+        if(member == null || !activeSessions.containsKey(member) || findCurrentMember(member.getStudentID()) == null) {
+            throw new SecurityException("You must be logged in to do this.");
+        }
+    }
+
+    //call after every successful change to the lab to save and reload (in case of failure) for persistence
+    private void saveInventoryChange(Member actor, String action, String details) {
+        if(demoMode) { //demo inventory not written to the save file
+            return;
+        }
+
+        //assess failure case and undo change if cannot be saved
+        if(!LabFileManager.saveLab(currentLab)) {
+            reloadLab();
+            throw new IllegalStateException("Could not save inventory. The change was undone from the saved state.");
+        }
+
+        //log the change that occurs after saving
+        ChangeLogEntry entry = new ChangeLogEntry(OffsetDateTime.now().toString(), actor.getStudentID(), action, details);
+        if(!ChangeLogFileManager.appendEntry(entry)) {
+            throw new IllegalStateException("The change was saved but could not be written to the change log.");
+        }
+    }
+
+    //replace the in-memory lab with the latest saved copy
+    private void reloadLab() {
+        Lab saved = LabFileManager.loadLab();
+        if(saved == null) {
+            throw new IllegalStateException("The inventory file could not be reloaded.");
+        }
+        
+        //restore lab from save file
+        currentLab = saved;
+        inventoryManager = new InventoryManager(currentLab, new ChangeLog(), new LabFileManager());
+    }
+
+    //R7.5: The system shall remove the selected item from the inventory database when the Administrator confirms the removal.
+    //R7.6: The system shall record the removal action in the system's change log.
+    public synchronized void removeItem(Member admin, Item item) {
+        requireAdmin(admin); // this type of change requires admin permissions
+
+        if(item == null || !inventoryManager.removeItem(item, admin.getStudentID())) { //block invalid items, perform removal
+            throw new IllegalArgumentException("The selected item could not be removed.");
+        }
+
+        saveInventoryChange(admin, "ITEM_REMOVED", "Removed " + item.getName() + " (ID " + item.getItemID() + ")"); //log the action
+    }
+
     // Normalize optional values included in human-readable audit details.
     private String safe(String input) {
         return input == null ? "" : input.trim();
@@ -313,6 +369,7 @@ public class AppController {
     }
 
     // DON'T TOUCH THE DANG SEARCH APIs. THEY ARE NEEDED BY SEARCHPANEL.
+    // I touched them >:)
     public List<Item> getAllItems() {
         List<Item> items = new ArrayList<>();
         if (currentLab == null) {
