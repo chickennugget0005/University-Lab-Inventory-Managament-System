@@ -8,4 +8,5 @@ CONTAINER|10|ROOM|9|Fume Hood Cabinet
 CONSUMABLE|5|3|Pipette Tips|Disposable pipette tips for sample transfer.|150.0|tips|
 REUSABLE|8|3|Hot Plate||S12345|2026-11-30T10:15-05:00
 CONSUMABLE|6|4|Ethanol|Laboratory grade ethanol.|4.5|L|
+CONSUMABLE|12|4|Ethanol 2|Laboratory grade ethanol.|4.5|L|
 REUSABLE|11|10|Ring Stand|||
