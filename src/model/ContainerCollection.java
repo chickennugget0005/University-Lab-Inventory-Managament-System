@@ -59,6 +59,10 @@ public class ContainerCollection {
         return parentRoom;
     }
 
+    public int getCollectionID() {
+        return collectionID;
+    }
+
     //setters
     public boolean setName(String name) {
         if(name != null && !name.isEmpty()) {

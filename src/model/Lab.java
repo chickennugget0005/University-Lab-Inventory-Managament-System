@@ -58,6 +58,10 @@ public class Lab {
         return rooms;
     }
 
+    public int getNextID() { //ONLY FOR FILEIO, do not use for ID generation, does not increment
+        return nextID;
+    }
+
     //setters
     public boolean setName(String name) {
         if(name != null && !name.isEmpty()) {

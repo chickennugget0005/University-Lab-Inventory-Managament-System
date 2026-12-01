@@ -2,7 +2,6 @@ package src;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-
 import src.controller.AppController;
 import src.ui.LabSetupScreen;
 import src.ui.LoginScreen;
