@@ -172,6 +172,13 @@ public class InventoryManager {
 
     //remove an existing container from the lab (only if it is empty)
     public Boolean removeContainer(Container container, String memberID) {
+
+        //R10.7: The system shall verify that a selected container is empty before allowing its removal.
+        //verify that the container belongs to the current laboratory
+        if(!isContainerInLab(container)) {
+            return false;
+        }
+
         Room parentRoom;
         Boolean inCollection = container.getParentCollection() != null;
 
@@ -342,6 +349,52 @@ public class InventoryManager {
             }
         }
         
+        return false;
+    }
+
+
+    //R10.4: The system shall validate the required container parent information.
+    //verify that a container exists within this laboratory
+    public boolean isContainerInLab(Container container) {
+        if(container == null) {
+            return false;
+        }
+
+        ContainerCollection parentCollection = container.getParentCollection();
+
+        //check containers held within a collection
+        if(parentCollection != null) {
+            Room parentRoom = parentCollection.getParentRoom();
+
+            if(parentRoom != null && lab.getRooms().contains(parentRoom)) {
+                if(parentRoom.getCollections().contains(parentCollection)
+                        && parentCollection.getContainers().contains(container)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        //check containers held directly within a room
+        Room parentRoom = container.getParentRoom();
+
+        if(parentRoom != null && lab.getRooms().contains(parentRoom)) {
+            if(parentRoom.getContainers().contains(container)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    //R10.5: The system shall allow Administrators to modify existing container information.
+    //rename a container only if it exists in the laboratory
+    public Boolean renameContainer(Container container, String name, String memberID) {
+        if(isContainerInLab(container) && name != null && !name.trim().isEmpty()) {
+            return container.setName(name.trim());
+        }
+
         return false;
     }
 

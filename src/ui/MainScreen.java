@@ -245,6 +245,17 @@ public class MainScreen extends JFrame {
                 refresh(member, controller);
             });
             controls.add(removeItem);
+
+            //R10.1: The system shall display container management functions only to Administrators.
+            //R10.2: The system shall provide a container management interface.
+            JButton manageContainersButton = new JButton("Manage Containers");
+
+            manageContainersButton.addActionListener(event -> {
+                manageContainers(member, controller, tree);
+            });
+
+            controls.add(manageContainersButton);
+
         }
 
         JButton logout = new JButton("Logout");
@@ -417,6 +428,141 @@ public class MainScreen extends JFrame {
         } catch(IllegalArgumentException | IllegalStateException | SecurityException e) {
             //R6.13: The system shall notify the User when required information is missing.
             JOptionPane.showMessageDialog(this, e.getMessage(), "Add Item", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    //R10.2: The system shall provide a container management interface that allows Administrators to add, modify, and remove containers.
+    //R10.6: The system shall allow Administrators to select existing containers for removal.
+    private void manageContainers(Member member, AppController controller, JTree tree) {
+        try {
+            //verify that the user has administrator permissions
+            controller.requireAdmin(member);
+
+            //retrieve the selected object from the inventory tree
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
+
+            if(node == null || !(node.getUserObject() instanceof InventoryNode)) {
+                throw new IllegalArgumentException("Select a room, collection, or container from the inventory tree first.");
+            }
+
+            Object selected = ((InventoryNode) node.getUserObject()).object;
+
+            //display available container management options
+            String[] options = {"Add Container", "Rename Container", "Remove Container", "Cancel"};
+
+            int action = JOptionPane.showOptionDialog(this,
+                    "Select the desired operation.\n\n"
+                    + "Add Container: Select a room or collection.\n"
+                    + "Rename Container: Select an existing container.\n"
+                    + "Remove Container: Select an existing empty container.",
+                    "Manage Containers",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null, options, options[0]);
+
+            if(action == 0) {
+                //R10.3: Allow Administrators to create containers within the existing lab structure.
+
+                //verify that the selected parent is a room or collection
+                if(!(selected instanceof Room) && !(selected instanceof ContainerCollection)) {
+                    throw new IllegalArgumentException("Select a room or container collection before adding a container.");
+                }
+
+                //prompt for the new container name
+                String name = JOptionPane.showInputDialog(this,
+                        "Enter the name of the new container:",
+                        "Add Container", JOptionPane.QUESTION_MESSAGE);
+
+                if(name == null) {
+                    return; //operation cancelled
+                }
+
+                //create the container within the selected parent
+                if(selected instanceof Room) {
+                    controller.addContainerToRoom(member, (Room) selected, name);
+                } else {
+                    controller.addContainerToCollection(member, (ContainerCollection) selected, name);
+                }
+
+                //R10.14: Display confirmation when a container is successfully added.
+                JOptionPane.showMessageDialog(this,
+                        "Container successfully added.",
+                        "Manage Containers", JOptionPane.INFORMATION_MESSAGE);
+
+            } else if(action == 1) {
+                //R10.5: Allow Administrators to modify existing container information.
+
+                if(!(selected instanceof Container)) {
+                    throw new IllegalArgumentException("Select an existing container to rename.");
+                }
+
+                Container container = (Container) selected;
+
+                //prompt the administrator for a new name
+                String name = JOptionPane.showInputDialog(this,
+                        "Enter a new name for " + container.getName() + ":",
+                        container.getName());
+
+                if(name == null) {
+                    return; //operation cancelled
+                }
+
+                //rename the container using the controller
+                controller.renameContainer(member, container, name);
+
+                //R10.15: Display confirmation when a container is successfully modified.
+                JOptionPane.showMessageDialog(this,
+                        "Container successfully renamed.",
+                        "Manage Containers", JOptionPane.INFORMATION_MESSAGE);
+
+            } else if(action == 2) {
+                //R10.7: Verify that the selected container is empty before removal.
+                //R10.8: Prevent deletion of containers that contain inventory items.
+
+                if(!(selected instanceof Container)) {
+                    throw new IllegalArgumentException("Select an existing container to remove.");
+                }
+
+                Container container = (Container) selected;
+
+                //prevent deletion of nonempty containers
+                if(!container.isEmpty()) {
+                    throw new IllegalStateException("This container contains inventory items. Move or remove them before deleting the container.");
+                }
+
+                //R10.10: Request confirmation before removing an empty container.
+                int choice = JOptionPane.showConfirmDialog(this,
+                        "Are you sure you want to remove this empty container?\n\n"
+                        + "Name: " + container.getName() + "\n"
+                        + "ID: " + container.getContainerID() + "\n"
+                        + "Location: " + container.getPath(),
+                        "Confirm Container Removal",
+                        JOptionPane.YES_NO_OPTION,
+                        JOptionPane.WARNING_MESSAGE);
+
+                if(choice != JOptionPane.YES_OPTION) {
+                    return; //operation cancelled
+                }
+
+                //remove the container using the controller
+                controller.removeContainer(member, container);
+
+                //R10.16: Display confirmation when a container is successfully removed.
+                JOptionPane.showMessageDialog(this,
+                        "Container successfully removed.",
+                        "Manage Containers", JOptionPane.INFORMATION_MESSAGE);
+
+            } else {
+                return; //operation cancelled
+            }
+
+            //refresh the inventory tree after a successful change
+            refresh(member, controller);
+
+        } catch(IllegalArgumentException | IllegalStateException | SecurityException e) {
+            //R10.17: Notify the Administrator when a container management action is invalid.
+            JOptionPane.showMessageDialog(this, e.getMessage(),
+                    "Manage Containers", JOptionPane.ERROR_MESSAGE);
         }
     }
 

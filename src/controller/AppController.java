@@ -346,6 +346,148 @@ public class AppController {
         saveInventoryChange(admin, "ITEM_REMOVED", "Removed " + item.getName() + " (ID " + item.getItemID() + ")"); //log the action
     }
 
+
+    //validate container names before storing them in the inventory
+    private String validateContainerName(String name) {
+        if(name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Enter a valid container name.");
+        }
+
+        String newName = name.trim();
+
+        //prevent characters that would damage the saved inventory structure
+        if(newName.contains("|") || newName.contains("/")
+                || newName.contains("\\") || newName.contains("\n")
+                || newName.contains("\r")) {
+            throw new IllegalArgumentException("Container name contains invalid characters.");
+        }
+
+        return newName;
+    }
+
+    //R10.3: The system shall allow Administrators to create new containers within the existing laboratory structure.
+    //R10.4: The system shall validate the required container parent information before adding a new container.
+    public synchronized Container addContainerToRoom(Member admin, Room room, String name) {
+        requireAdmin(admin);
+
+        //verify that the selected room belongs to the laboratory
+        if(room == null || !currentLab.getRooms().contains(room)) {
+            throw new IllegalArgumentException("Select an existing room.");
+        }
+
+        String containerName = validateContainerName(name);
+
+        //create the new container within the selected room
+        Container container = inventoryManager.createContainerInRoom(room, containerName, admin.getStudentID());
+
+        if(container == null) {
+            throw new IllegalArgumentException("The container could not be created.");
+        }
+
+        //R10.12: Update the stored container information.
+        //R10.13: Record successful changes in the system's change log.
+        saveInventoryChange(admin, "CONTAINER_ADDED",
+                "Added container " + container.getName()
+                + " (ID " + container.getContainerID()
+                + ") to " + room.getPath());
+
+        return container;
+    }
+
+    //R10.3: Allow Administrators to create containers inside existing collections.
+    //R10.4: Validate the selected parent collection.
+    public synchronized Container addContainerToCollection(Member admin, ContainerCollection collection, String name) {
+        requireAdmin(admin);
+
+        //verify that the selected collection belongs to the laboratory
+        if(collection == null || collection.getParentRoom() == null) {
+            throw new IllegalArgumentException("Select an existing container collection.");
+        }
+
+        Room parentRoom = collection.getParentRoom();
+
+        if(!currentLab.getRooms().contains(parentRoom)
+                || !parentRoom.getCollections().contains(collection)) {
+            throw new IllegalArgumentException("The selected collection does not exist in the laboratory.");
+        }
+
+        String containerName = validateContainerName(name);
+
+        //create the new container within the selected collection
+        Container container = inventoryManager.createContainerInCollection(collection, containerName, admin.getStudentID());
+
+        if(container == null) {
+            throw new IllegalArgumentException("The container could not be created.");
+        }
+
+        //save the updated inventory and record the operation
+        saveInventoryChange(admin, "CONTAINER_ADDED",
+                "Added container " + container.getName()
+                + " (ID " + container.getContainerID()
+                + ") to " + collection.getPath());
+
+        return container;
+    }
+
+    //R10.5: The system shall allow Administrators to modify existing containers.
+    //R10.12: The system shall update the stored container information when a valid action is confirmed.
+    public synchronized void renameContainer(Member admin, Container container, String name) {
+        requireAdmin(admin);
+
+        //verify that the container belongs to the laboratory
+        if(!inventoryManager.isContainerInLab(container)) {
+            throw new IllegalArgumentException("The selected container does not exist in the laboratory.");
+        }
+
+        String newName = validateContainerName(name);
+        String previousName = container.getName();
+
+        if(previousName.equals(newName)) {
+            throw new IllegalArgumentException("The container already has that name.");
+        }
+
+        //perform the name change
+        if(!inventoryManager.renameContainer(container, newName, admin.getStudentID())) {
+            throw new IllegalArgumentException("The container could not be renamed.");
+        }
+
+        //save the updated name and record the operation
+        saveInventoryChange(admin, "CONTAINER_RENAMED",
+                "Renamed container " + previousName
+                + " to " + newName
+                + " (ID " + container.getContainerID() + ")");
+    }
+
+    //R10.7: The system shall verify that a selected container is empty before allowing its removal.
+    //R10.8: The system shall prevent removal of a container containing inventory items.
+    //R10.9: The system shall notify the Administrator when a container cannot be removed because it contains items.
+    public synchronized void removeContainer(Member admin, Container container) {
+        requireAdmin(admin);
+
+        //verify that the selected container belongs to the laboratory
+        if(!inventoryManager.isContainerInLab(container)) {
+            throw new IllegalArgumentException("The selected container does not exist in the laboratory.");
+        }
+
+        //do not allow containers containing items to be deleted
+        if(!container.isEmpty()) {
+            throw new IllegalStateException("The container is not empty. Move or remove its items before deleting it.");
+        }
+
+        String containerPath = container.getPath();
+        int containerID = container.getContainerID();
+
+        //remove the empty container from its room or collection
+        if(!inventoryManager.removeContainer(container, admin.getStudentID())) {
+            throw new IllegalArgumentException("The container could not be removed.");
+        }
+
+        //save the updated inventory and record the removal
+        saveInventoryChange(admin, "CONTAINER_REMOVED",
+                "Removed empty container " + containerPath
+                + " (ID " + containerID + ")");
+    }
+
     //R4.5: The system shall record the selected item as checked out when the User confirms a valid checkout.
     //R4.6: The system shall associate the recorded checkout with the Student ID of the User performing the action.
     //R4.7: The system shall update the selected item's availability status in the inventory database after a successful checkout.

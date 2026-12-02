@@ -3,3 +3,5 @@
 "2026-12-01T21:00:39.230555600-05:00","USER001","QUANTITY_CHANGED","Ethanol 2 (ID 12) changed from 4.5 to 1.4 L"
 "2026-12-01T21:42:01.083280500-05:00","USER001","QUANTITY_CHANGED","Pipette Tips (ID 5) changed from 150.0 to 171.0 tips"
 "2026-12-01T23:27:35.824759-05:00","USER001","QUANTITY_CHANGED","Pipette Tips (ID 5) changed from 171.0 to 121.0 tips"
+"2026-12-02T18:10:32.838339-05:00","ADMIN001","CONTAINER_ADDED","Added container Test Shelf (ID 12) to Engineering Physics Propulsion Lab/Room 102/"
+"2026-12-02T18:12:06.217186700-05:00","ADMIN001","CONTAINER_REMOVED","Removed empty container Engineering Physics Propulsion Lab/Room 102/Test Shelf/ (ID 12)"
