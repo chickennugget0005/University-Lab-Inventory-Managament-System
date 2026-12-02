@@ -23,6 +23,10 @@ import src.model.Item;
 import src.model.Lab;
 import src.model.Member;
 import src.model.Room;
+import java.awt.GridLayout;
+import java.util.ArrayList;
+import javax.swing.JComboBox;
+import javax.swing.JTextField;
 
 //Main inventory workspace for authenticated members and administrators.
 public class MainScreen extends JFrame {
@@ -120,6 +124,14 @@ public class MainScreen extends JFrame {
         add(body, BorderLayout.CENTER);
 
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
+
+        //R6.1: The system shall display the add-item interface when an authorized User selects the add-item function.
+        JButton addItem = new JButton("Add Item");
+        addItem.addActionListener(event -> {
+            addItem(member, controller);
+        });
+        controls.add(addItem);
+
         // R2.5: The system shall allow an authorized User to access ULIMS with Administrator-only functionalities disabled. 
         // Check the Admin role again when opening an admin window, not only when drawing it.
         // FINISH ASAP THE TWO SCREENS ARE PREVIEWS AND ARE NOT FINISHED
@@ -202,6 +214,141 @@ public class MainScreen extends JFrame {
             for (Container container : room.getContainers()) addContainer(roomNode, container);
         }
         return root;
+    }
+
+
+    //R6.1: The system shall display the add-item interface when an authorized User selects the add-item function.
+    //R6.2: The system shall allow Users to enter the required information for a new inventory item.
+    //R6.3: The system shall prompt Users to select an existing container as the item's storage location.
+    //R6.4: The system shall prompt Users to enter an initial quantity for the new item.
+    //R6.5: The system shall provide a unit field next to the quantity field for entering a unit of measurement.
+    //R6.8: The system shall allow Users to establish an optional low-stock threshold when adding an item.
+    private void addItem(Member member, AppController controller) {
+        //gather all available containers in the laboratory
+        ArrayList<Container> containers = new ArrayList<>();
+
+        for(Room room : controller.getCurrentLab().getRooms()) {
+            for(Container container : room.getContainers()) {
+                containers.add(container);
+            }
+
+            for(ContainerCollection collection : room.getCollections()) {
+                for(Container container : collection.getContainers()) {
+                    containers.add(container);
+                }
+            }
+        }
+
+        //verify that a storage container exists
+        if(containers.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No containers exist in the laboratory. An Administrator must create a container first.", "Add Item", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        //initialize item information fields
+        JComboBox<String> itemType = new JComboBox<>(new String[]{"Consumable", "Reusable"});
+        JTextField itemName = new JTextField();
+        JTextField itemDescription = new JTextField();
+
+        //create the container selection list
+        JComboBox<String> containerSelection = new JComboBox<>();
+
+        for(Container container : containers) {
+            containerSelection.addItem(container.getPath() + " (ID " + container.getContainerID() + ")");
+        }
+
+        //initialize quantity and unit fields
+        JTextField itemQuantity = new JTextField();
+        JComboBox<String> itemUnit = new JComboBox<>(new String[]{"pieces", "tips", "units", "g", "kg", "mL", "L"});
+        JTextField lowStockThreshold = new JTextField();
+
+        //place the quantity and unit beside one another
+        JPanel quantityPanel = new JPanel(new BorderLayout(5, 0));
+        quantityPanel.add(itemQuantity, BorderLayout.CENTER);
+        quantityPanel.add(itemUnit, BorderLayout.EAST);
+
+        //disable quantity fields when creating a reusable item
+        itemType.addActionListener(event -> {
+            Boolean consumable = itemType.getSelectedItem().equals("Consumable");
+
+            itemQuantity.setEnabled(consumable);
+            itemUnit.setEnabled(consumable);
+            lowStockThreshold.setEnabled(consumable);
+        });
+
+        //create the input interface
+        JPanel form = new JPanel(new GridLayout(6, 2, 10, 10));
+
+        form.add(new JLabel("Item Type:"));
+        form.add(itemType);
+
+        form.add(new JLabel("Item Name:"));
+        form.add(itemName);
+
+        form.add(new JLabel("Description:"));
+        form.add(itemDescription);
+
+        form.add(new JLabel("Storage Container:"));
+        form.add(containerSelection);
+
+        form.add(new JLabel("Quantity and Unit:"));
+        form.add(quantityPanel);
+
+        form.add(new JLabel("Low-Stock Threshold (Optional):"));
+        form.add(lowStockThreshold);
+
+        //display the item creation interface
+        int choice = JOptionPane.showConfirmDialog(this, form, "Add New Item", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
+        //cancel the operation if the user does not confirm
+        if(choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        //attempt to create the item using the entered information
+        try {
+            Container selectedContainer = containers.get(containerSelection.getSelectedIndex());
+
+            if(itemType.getSelectedItem().equals("Consumable")) {
+                //verify that an initial quantity was entered
+                if(itemQuantity.getText().trim().isEmpty()) {
+                    throw new IllegalArgumentException("Enter an initial quantity for the item.");
+                }
+
+                //convert the entered quantity into a double
+                double quantity = Double.parseDouble(itemQuantity.getText().trim());
+
+                //check whether a low-stock threshold was provided
+                Double threshold = null;
+
+                if(!lowStockThreshold.getText().trim().isEmpty()) {
+                    threshold = Double.parseDouble(lowStockThreshold.getText().trim());
+                }
+
+                //create the consumable item using AppController
+                controller.addConsumableItem(member, selectedContainer, itemName.getText(),
+                        itemDescription.getText(), quantity, (String) itemUnit.getSelectedItem(), threshold);
+
+            } else {
+                //create the reusable item using AppController
+                controller.addReusableItem(member, selectedContainer, itemName.getText(),
+                        itemDescription.getText());
+            }
+
+            //R6.12: The system shall display confirmation when the item is successfully added.
+            JOptionPane.showMessageDialog(this, "Item successfully added to the inventory.", "Add Item", JOptionPane.INFORMATION_MESSAGE);
+
+            //refresh the inventory tree and search results
+            refresh(member, controller);
+
+        } catch(NumberFormatException e) {
+            //R6.14: The system shall notify the User when required information is invalid.
+            JOptionPane.showMessageDialog(this, "Quantity and low-stock threshold must be valid numbers.", "Add Item", JOptionPane.ERROR_MESSAGE);
+
+        } catch(IllegalArgumentException | IllegalStateException | SecurityException e) {
+            //R6.13: The system shall notify the User when required information is missing.
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Add Item", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     //refresh the screen with the latest state of the inventory
