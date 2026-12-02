@@ -346,6 +346,60 @@ public class AppController {
         saveInventoryChange(admin, "ITEM_REMOVED", "Removed " + item.getName() + " (ID " + item.getItemID() + ")"); //log the action
     }
 
+    //R4.5: The system shall record the selected item as checked out when the User confirms a valid checkout.
+    //R4.6: The system shall associate the recorded checkout with the Student ID of the User performing the action.
+    //R4.7: The system shall update the selected item's availability status in the inventory database after a successful checkout.
+    public synchronized void checkOutItem(Member member, ReusableItem item) {
+        requireLogin(member);
+
+        //verify that a reusable item was selected
+        if(item == null) {
+            throw new IllegalArgumentException("Select a reusable item to check out.");
+        }
+
+        //prevent an item from being checked out multiple times
+        if(item.isCheckedOut()) {
+            throw new IllegalStateException("This item is already checked out.");
+        }
+
+        //perform the checkout operation
+        if(!inventoryManager.checkOutItem(item, member.getStudentID())) {
+            throw new IllegalArgumentException("The selected item could not be checked out.");
+        }
+
+        //save the updated inventory and record the action in the change log
+        saveInventoryChange(member, "ITEM_CHECKED_OUT", "Checked out " + item.getName()
+                + " (ID " + item.getItemID() + ") to Student ID " + member.getStudentID());
+    }
+
+    //R4.14: The system shall remove the selected item's checked-out status when the User confirms a valid check-in.
+    //R4.15: The system shall update the inventory database to record the returned item as available after a successful check-in.
+    public synchronized void checkInItem(Member member, ReusableItem item) {
+        requireLogin(member);
+
+        //verify that a reusable item was selected
+        if(item == null) {
+            throw new IllegalArgumentException("Select a reusable item to check in.");
+        }
+
+        //prevent an item from being checked in if it is already available
+        if(!item.isCheckedOut()) {
+            throw new IllegalStateException("This item is not currently checked out.");
+        }
+
+        //save the previous holder before clearing the checkout information
+        String previousHolder = item.getHolderID();
+
+        //perform the check-in operation
+        if(!inventoryManager.checkInItem(item, member.getStudentID())) {
+            throw new IllegalArgumentException("The selected item could not be checked in.");
+        }
+
+        //save the updated inventory and record the action in the change log
+        saveInventoryChange(member, "ITEM_CHECKED_IN", "Checked in " + item.getName()
+                + " (ID " + item.getItemID() + ") previously held by Student ID " + previousHolder);
+    }
+
     //R5.2: The system shall allow authorized Users and Administrators to modify the value for the quantity of an existing inventory item.
     //R5.5: The system shall prevent quantity adjustments that would cause an item's stored quantity to fall below zero.
     //R5.6: The system shall validate the requested quantity adjustment before updating the inventory database.

@@ -1,4 +1,5 @@
 package src.model;
+import java.time.OffsetDateTime;
 
 public class ReusableItem extends Item {
     //attributes
@@ -21,15 +22,35 @@ public class ReusableItem extends Item {
     }
 
     //functional methods
+    //R4.4: The system shall verify that the selected item is currently available before allowing checkout.
+    //R4.5: The system shall record the selected item as checked out when the User confirms a valid checkout.
+    //R4.6: The system shall associate the recorded checkout with the Student ID of the User performing the action.
     public boolean checkOut(String memberID) {
-        //TODO implement this method as part of requirement implementation
+        //verify that the item is available and a valid student ID was provided
+        if(memberID != null && !memberID.trim().isEmpty() && !isCheckedOut()) {
+            holderID = memberID.trim();
+            checkOutTime = OffsetDateTime.now().toString();
+
+            return true;
+        }
+
         return false;
     }
 
+    //R4.13: The system shall verify that the selected item is currently checked out before allowing check-in.
+    //R4.14: The system shall remove the selected item's checked-out status when the User confirms a valid check-in.
     public boolean checkIn() {
-        //TODO implement this method as part of requirement implementation
+        //only allow an item to be checked in if it is currently checked out
+        if(isCheckedOut()) {
+            holderID = "";
+            checkOutTime = "";
+
+            return true;
+        }
+
         return false;
     }
+
 
     //getters
     public boolean isCheckedOut() { //only return not checked out when both holderID and checkOutTime have been cleared
