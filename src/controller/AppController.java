@@ -360,7 +360,7 @@ public class AppController {
             throw new IllegalArgumentException("Enter a positive or negative number to adjust the quantity by.");
         }
         if(item.getQuantity() + amount < 0) {
-            throw new IllegalArgumentException("Only " + item.getQuantity() + " " + item.getUnit() + "in stock. Quantity cannot go below 0.");
+            throw new IllegalArgumentException("Only " + item.getQuantity() + " " + item.getUnit() + " in stock. Quantity cannot go below 0.");
         }
 
         //perform quantity change operation
