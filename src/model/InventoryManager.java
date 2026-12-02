@@ -201,7 +201,40 @@ public class InventoryManager {
 
     //allow the user to change the quantity of an item
     public Boolean changeQuantity(ConsumableItem item, double amount, String memberID) {
-        //TODO finish implementation later in item requirements
+        //validate inputs
+        if(item == null || Double.isInfinite(amount)) {
+            return false;
+        }
+
+        //define variables for identification of "lineage"
+        Room parentRoom;
+        Container parentContainer = item.getParentContianer();
+        ContainerCollection parentCollection = parentContainer.getParentCollection();
+        Boolean inCollection = parentCollection != null;
+
+        //check if parent container possesses the item
+        if(!parentContainer.getItems().contains(item)) {
+            return false;
+        }
+
+        //obtain the ancestor room of the parent container of the item given
+        if(!inCollection) {
+            parentRoom = parentContainer.getParentRoom();
+        } else {
+            parentRoom = parentCollection.getParentRoom();
+        }
+
+        if(lab.getRooms().contains(parentRoom)) { //make sure the operation is occuring within this manager's lab
+            if(inCollection && parentCollection.getContainers().contains(parentContainer)) {
+                //success case: there is a valid file path through a container collection and the operation is performed
+                return item.changeQuantity(amount);
+
+            } else if (!inCollection && parentRoom.getContainers().contains(parentContainer)) {
+                //success case: there is a valid file path directly within a room and the operation is performed
+                return item.changeQuantity(amount);
+            }
+        }
+        
         return false;
     }
 

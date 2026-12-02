@@ -346,6 +346,36 @@ public class AppController {
         saveInventoryChange(admin, "ITEM_REMOVED", "Removed " + item.getName() + " (ID " + item.getItemID() + ")"); //log the action
     }
 
+    //R5.2: The system shall allow authorized Users and Administrators to modify the value for the quantity of an existing inventory item.
+    //R5.5: The system shall prevent quantity adjustments that would cause an item's stored quantity to fall below zero.
+    //R5.6: The system shall validate the requested quantity adjustment before updating the inventory database.
+    //R5.7: The system shall update the item's stored quantity when a valid adjustment is performed.
+    //R5.9: The system shall compare the updated quantity against the item's established low-stock threshold, if one exists.
+    //returns true when the item is now at or below its low-stock threshold
+    public synchronized boolean changeQuantity(Member member, ConsumableItem item, double amount) {
+        requireLogin(member);
+
+        //check for input errors before performing operation
+        if(Double.isNaN(amount) || Double.isInfinite(amount) || amount == 0) {
+            throw new IllegalArgumentException("Enter a positive or negative number to adjust the quantity by.");
+        }
+        if(item.getQuantity() + amount < 0) {
+            throw new IllegalArgumentException("Only " + item.getQuantity() + " " + item.getUnit() + "in stock. Quantity cannot go below 0.");
+        }
+
+        //perform quantity change operation
+        double originalQ = item.getQuantity();
+
+        if(!inventoryManager.changeQuantity(item, amount, member.getStudentID())) {
+            throw new IllegalArgumentException("The quantity change operation could not be completed.");
+        }
+
+        //save and log the change to the inventory
+        saveInventoryChange(member, "QUANTITY_CHANGED", item.getName() + " (ID " + item.getItemID() + ") changed from " + originalQ + " to " + item.getQuantity() + " " + item.getUnit());
+
+        return item.isLowStock();
+    }
+
     // Normalize optional values included in human-readable audit details.
     private String safe(String input) {
         return input == null ? "" : input.trim();

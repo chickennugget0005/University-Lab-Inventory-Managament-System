@@ -4,6 +4,7 @@ public class ConsumableItem extends Item {
     //attributes
     private double quantity;
     private String unit;
+    private double lowStockThreshold;
 
     //constructors
     //constructor with all attributes for restoring items in inventory from a save file
@@ -11,6 +12,7 @@ public class ConsumableItem extends Item {
         super(itemID, name, description, parentContainer);
         this.quantity = quantity;
         this.unit = unit;
+        lowStockThreshold = -1;
     }
 
     //constructor for creating a new consumable item with default attributes
@@ -18,18 +20,17 @@ public class ConsumableItem extends Item {
         super(itemID, name, parentContainer);
         this.quantity = 0;
         this.unit = "";
+        lowStockThreshold = -1;
     }
 
     //functional methods
-    //increment quantity, if quantity would be reduced below 0 return false and only set to 0
+    //increment quantity, if quantity would be reduced below 0 return false
     public boolean changeQuantity(double amount) { 
         if(amount + quantity >= 0) {
             quantity += amount;
 
             return true;
         }
-
-        quantity = 0;
 
         return false;
     }
@@ -48,6 +49,18 @@ public class ConsumableItem extends Item {
         return unit;
     }
 
+    public boolean hasLowStockThreshold() {
+        return lowStockThreshold >= 0;
+    }
+
+    public double getLowStockThreshold() {
+        return lowStockThreshold;
+    }
+
+    public boolean isLowStock() {
+        return quantity <= lowStockThreshold;
+    }
+
     //setters
     public boolean setQuantity(double quantity) { //do not allow negative quantities to be set
         if(quantity >= 0) {
@@ -63,6 +76,15 @@ public class ConsumableItem extends Item {
         if(unit != null) {
             this.unit = unit;
 
+            return true;
+        }
+
+        return false;
+    }
+
+    public boolean setLowStockThreshold(double threshold) {
+        if(threshold >= 0) {
+            this.lowStockThreshold = threshold;
             return true;
         }
 

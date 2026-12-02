@@ -135,7 +135,12 @@ public class LabFileManager {
                             }
                         }
                         
-                        container.addItem(new ConsumableItem(id, fields[3], fields[4], container, Double.parseDouble(fields[5]), fields[6]));
+                        ConsumableItem item = new ConsumableItem(id, fields[3], fields[4], container, Double.parseDouble(fields[5]), fields[6]);
+                        if(!fields[7].trim().isEmpty()) { //threshold is optional, add if present for that item
+                            item.setLowStockThreshold(Double.parseDouble(fields[7]));
+                        }
+
+                        container.addItem(item);
 
                         break;
                     }
@@ -215,8 +220,8 @@ public class LabFileManager {
                     if(item instanceof ConsumableItem) {
                         ConsumableItem consumable = (ConsumableItem) item;
 
-                        //CONSUMABLE|id|containerID|name|description|quantity|unit|
-                        lines.add("CONSUMABLE|" + consumable.getItemID() + "|" + container.getContainerID() + "|" + consumable.getName() + "|" + consumable.getDescription() + "|" + consumable.getQuantity() + "|" + consumable.getUnit() + "|");
+                        //CONSUMABLE|id|containerID|name|description|quantity|unit|low stock threshold (optional)
+                        lines.add("CONSUMABLE|" + consumable.getItemID() + "|" + container.getContainerID() + "|" + consumable.getName() + "|" + consumable.getDescription() + "|" + consumable.getQuantity() + "|" + consumable.getUnit() + "|" + (consumable.hasLowStockThreshold() ? consumable.getLowStockThreshold() : ""));
                     } else {
                         ReusableItem reusable = (ReusableItem) item;
 

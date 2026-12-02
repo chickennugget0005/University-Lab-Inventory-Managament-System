@@ -2,8 +2,11 @@ package src.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.ActionListener;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -22,6 +25,9 @@ public class ItemDetailPanel extends JPanel {
     private final JLabel titleLabel;
     /** Displays the selected item's read-only details. */
     private final JTextArea detailArea;
+
+    private final JButton adjustQuantityButton;
+    private JPanel actions;
 
     private Item currenItem;
 
@@ -43,6 +49,12 @@ public class ItemDetailPanel extends JPanel {
         detailArea.setFont(new Font("SansSerif", Font.PLAIN, 13));
         add(new JScrollPane(detailArea), BorderLayout.CENTER);
 
+        //initialize button for quantity changes in consumable items
+        adjustQuantityButton = new JButton("Adjust Quantity");
+        actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        actions.add(adjustQuantityButton);
+        add(actions, BorderLayout.SOUTH);
+
         clear();
     }
 
@@ -58,6 +70,8 @@ public class ItemDetailPanel extends JPanel {
         }
 
         currenItem = item;
+
+        adjustQuantityButton.setVisible(item instanceof ConsumableItem);
 
         titleLabel.setText(item.getName());
         StringBuilder details = new StringBuilder();
@@ -88,6 +102,8 @@ public class ItemDetailPanel extends JPanel {
     /** Clears the item details and restores the empty-state message. */
     public void clear() {
         currenItem = null;
+
+        adjustQuantityButton.setVisible(false);
         
         titleLabel.setText("No item selected");
         detailArea.setText("Select an item to view its details.");
@@ -96,5 +112,10 @@ public class ItemDetailPanel extends JPanel {
     //getter to obtian selected item
     public Item getItem() {
         return currenItem;
+    }
+
+    //have an action listener set up for quantity change button while keeping operational logic in main
+    public void addAdjustQuantityListener(ActionListener listener) {
+        adjustQuantityButton.addActionListener(listener);
     }
 }
