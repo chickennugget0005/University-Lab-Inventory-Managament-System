@@ -178,4 +178,11 @@ public class ItemDetailPanel extends JPanel {
     public void addCheckOutListener(ActionListener listener) {
         checkOutButton.addActionListener(listener);
     }
+
+    //connect both check-in and checkout buttons to the existing MainScreen logic
+    public void addCheckInOutListener(ActionListener listener) {
+        checkInButton.addActionListener(listener);
+        checkOutButton.addActionListener(listener);
+    }
+
 }
