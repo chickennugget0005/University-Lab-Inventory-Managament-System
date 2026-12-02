@@ -22,11 +22,13 @@ import src.model.ContainerCollection;
 import src.model.Item;
 import src.model.Lab;
 import src.model.Member;
+import src.model.ReusableItem;
 import src.model.Room;
 import java.awt.GridLayout;
 import java.util.ArrayList;
 import javax.swing.JComboBox;
 import javax.swing.JTextField;
+import src.model.ReusableItem;
 
 //Main inventory workspace for authenticated members and administrators.
 public class MainScreen extends JFrame {
@@ -97,6 +99,73 @@ public class MainScreen extends JFrame {
 
             //refresh the GUI to reflect inventory changes
             refresh(member, controller);
+        });
+
+
+        //operational logic for checking reusable items in and out
+        //R4.5: The system shall record the selected item as checked out when the User confirms a valid checkout.
+        //R4.14: The system shall remove the selected item's checked-out status when the User confirms a valid check-in.
+        detailPanel.addCheckInOutListener(event -> {
+            //verify that the selected item is reusable
+            Item item = detailPanel.getItem();
+
+            if(!(item instanceof ReusableItem)) {
+                return;
+            }
+
+            ReusableItem reusable = (ReusableItem) item;
+
+            //determine whether the item needs to be checked in or out
+            boolean checkedOut = reusable.isCheckedOut();
+
+            String action;
+            String message;
+
+            if(checkedOut) {
+                action = "Check In";
+                message = "Check in " + reusable.getName() + "?\n\n"
+                        + "ID: " + reusable.getItemID() + "\n"
+                        + "Currently checked out to: " + reusable.getHolderID();
+            } else {
+                action = "Check Out";
+                message = "Check out " + reusable.getName() + "?\n\n"
+                        + "ID: " + reusable.getItemID() + "\n"
+                        + "Student ID: " + member.getStudentID();
+            }
+
+            //request confirmation before proceeding
+            int choice = JOptionPane.showConfirmDialog(this, message, action,
+                    JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+
+            if(choice != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            //perform the operation using the existing controller methods
+            try {
+                if(checkedOut) {
+                    controller.checkInItem(member, reusable);
+
+                    JOptionPane.showMessageDialog(this,
+                            reusable.getName() + " was successfully checked in.",
+                            "Check In", JOptionPane.INFORMATION_MESSAGE);
+                } else {
+                    controller.checkOutItem(member, reusable);
+
+                    JOptionPane.showMessageDialog(this,
+                            reusable.getName() + " was successfully checked out to "
+                            + member.getStudentID() + ".",
+                            "Check Out", JOptionPane.INFORMATION_MESSAGE);
+                }
+
+                //refresh the GUI to display the updated availability
+                refresh(member, controller);
+
+            } catch(IllegalArgumentException | IllegalStateException | SecurityException e) {
+                //notify the user if the operation cannot be completed
+                JOptionPane.showMessageDialog(this, e.getMessage(),
+                        action, JOptionPane.ERROR_MESSAGE);
+            }
         });
 
         JTree tree = new JTree(buildTree(controller.getCurrentLab()));
