@@ -28,7 +28,7 @@ public abstract class Item {
     public abstract boolean isReusable(); //each item must be defined as reusable or consumable at creation
 
     public String getPath() { //add the name of this object to the inventory path in a filepath style format
-        return String.format("%s/%s/", parentContainer.getPath(), name);
+        return String.format("%s%s/", parentContainer.getPath(), name);
     }
 
     public String toString() {

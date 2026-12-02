@@ -16,6 +16,7 @@ import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import src.controller.AppController;
+import src.model.ConsumableItem;
 import src.model.Container;
 import src.model.ContainerCollection;
 import src.model.Item;
@@ -45,6 +46,55 @@ public class MainScreen extends JFrame {
         // Use the same detail panel for search results and tree selections. This never needs to read inventory files
         ItemDetailPanel detailPanel = new ItemDetailPanel();
         SearchPanel searchPanel = new SearchPanel(controller, detailPanel);
+
+        //operational logic for quantity adjustment within the detail panel
+        //occurs when the adjust quantity button is pressed
+        detailPanel.addAdjustQuantityListener(event -> {
+            //sort out selected items that do not allow quantity adjustment
+            Item item = detailPanel.getItem();
+            if(!(item instanceof ConsumableItem)) {
+                return;
+            }
+
+            ConsumableItem consumable = (ConsumableItem) item;
+
+            //prompt the user for the adjustment to be made to quantity
+            String input = JOptionPane.showInputDialog(this, "Current Quantity: " + consumable.getQuantity() + " " + consumable.getUnit() + "\n\nEnter the amount to add (ex. 6.7) or remove (ex. -7.6):", "Adjust Quantity: " + consumable.getName(), JOptionPane.QUESTION_MESSAGE);
+            if(input == null) { //operation cancelled
+                return;
+            }
+
+            //attempt to parse user input as an adjustment amount
+            double amount;
+            try {
+                amount = Double.parseDouble(input.trim());
+            } catch (NumberFormatException e) {
+                JOptionPane.showMessageDialog(this, "The value you entered was not a number.", "Adjust Quantity", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            //attempt to perform the operation with a valid input
+            try {
+                boolean lowStock = controller.changeQuantity(member, consumable, amount);
+                
+                //notification of success
+                String message = consumable.getName() + " now has " + consumable.getQuantity() + " " + consumable.getUnit() + ".";
+
+                //append low stock indicator if necessary
+                if(lowStock) {
+                    message += "\n\nLOW STOCK: at or below the threshold of " + consumable.getLowStockThreshold() + " " + consumable.getUnit() + ".";
+                }
+
+                JOptionPane.showMessageDialog(this, message, "Adjust Quantity", JOptionPane.INFORMATION_MESSAGE);
+            } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+                //display error messages for unsuccessful operations and the reasons for each error
+                JOptionPane.showMessageDialog(this, e.getMessage(), "Adjust Quantity", JOptionPane.ERROR_MESSAGE);
+            }
+
+            //refresh the GUI to reflect inventory changes
+            refresh(member, controller);
+        });
+
         JTree tree = new JTree(buildTree(controller.getCurrentLab()));
         tree.addTreeSelectionListener(event -> {
             DefaultMutableTreeNode node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
@@ -107,8 +157,8 @@ public class MainScreen extends JFrame {
                 try {
                     controller.removeItem(member, item);
                     JOptionPane.showMessageDialog(this, item.getName() + " was removed.", "Remove Item", JOptionPane.INFORMATION_MESSAGE);
-                } catch (IllegalArgumentException | IllegalStateException | SecurityException ex) {
-                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Remove Item", JOptionPane.ERROR_MESSAGE);
+                } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+                    JOptionPane.showMessageDialog(this, e.getMessage(), "Remove Item", JOptionPane.ERROR_MESSAGE);
                 }
 
                 refresh(member, controller);

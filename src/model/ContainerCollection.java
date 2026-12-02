@@ -39,12 +39,10 @@ public class ContainerCollection {
         {
          throw new IllegalStateException ("Container being removed is not empty. Containers must be empty before being removed");
          // R10.9: The system shall notify the Administrator when a container cannot be removed because it contains inventory items that must first be relocated or removed.
-         return false;
         }
         else
         {
          throw new IllegalStateException ("Container not found in container collection.");
-         return false;
         }
     }
 
@@ -54,7 +52,7 @@ public class ContainerCollection {
 
     //getters
     public String getPath() { //add the name of this object to the inventory path in a filepath style format
-        return String.format("%s/%s/", parentRoom.getPath(), name);
+        return String.format("%s%s/", parentRoom.getPath(), name);
     }
 
     public String getName() {
