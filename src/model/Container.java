@@ -91,9 +91,9 @@ public class Container {
     public String getPath() {
         // Use whichever parent is set to build the item's full, searchable storage location.
         if (parentCollection == null) {
-            return String.format("%s/%s/", parentRoom.getPath(), name);
+            return String.format("%s%s/", parentRoom.getPath(), name);
         }
-        return String.format("%s/%s/", parentCollection.getPath(), name);
+        return String.format("%s%s/", parentCollection.getPath(), name);
     }
 
     /**
