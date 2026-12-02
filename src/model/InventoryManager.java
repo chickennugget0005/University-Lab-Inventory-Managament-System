@@ -187,17 +187,88 @@ public class InventoryManager {
         return false;
     }
 
+
     //allow the user to check out reusable items
+    //R4.3: The system shall verify that the selected item is classified as reusable before allowing checkout.
+    //R4.4: The system shall verify that the selected item is currently available before allowing checkout.
+    //R4.5: The system shall record the selected item as checked out when the User confirms a valid checkout.
     public Boolean checkOutItem(ReusableItem item, String memberID) {
-        //TODO finish implementation later in checkout requirements
+        //verify that the item and member ID are valid
+        if(item == null || memberID == null || memberID.trim().isEmpty()) {
+            return false;
+        }
+
+        Container parentContainer = item.getParentContianer();
+
+        //verify that the parent container actually contains the item
+        if(parentContainer == null || !parentContainer.getItems().contains(item)) {
+            return false;
+        }
+
+        ContainerCollection parentCollection = parentContainer.getParentCollection();
+        Boolean inCollection = parentCollection != null;
+        Room parentRoom;
+
+        //obtain the ancestor room of the selected item
+        if(!inCollection) {
+            parentRoom = parentContainer.getParentRoom();
+        } else {
+            parentRoom = parentCollection.getParentRoom();
+        }
+
+        //verify that the item exists within this laboratory
+        if(lab.getRooms().contains(parentRoom)) {
+            if(inCollection && parentCollection.getContainers().contains(parentContainer)) {
+                return item.checkOut(memberID);
+
+            } else if(!inCollection && parentRoom.getContainers().contains(parentContainer)) {
+                return item.checkOut(memberID);
+            }
+        }
+
         return false;
     }
 
     //allow the user to check in reusable items
+    //R4.13: The system shall verify that the selected item is currently checked out before allowing check-in.
+    //R4.14: The system shall remove the selected item's checked-out status when the User confirms a valid check-in.
     public Boolean checkInItem(ReusableItem item, String memberID) {
-        //TODO finish implementation later in check-in requirements
+        //verify that the item and member ID are valid
+        if(item == null || memberID == null || memberID.trim().isEmpty()) {
+            return false;
+        }
+
+        Container parentContainer = item.getParentContianer();
+
+        //verify that the parent container actually contains the item
+        if(parentContainer == null || !parentContainer.getItems().contains(item)) {
+            return false;
+        }
+
+        ContainerCollection parentCollection = parentContainer.getParentCollection();
+        Boolean inCollection = parentCollection != null;
+        Room parentRoom;
+
+        //obtain the ancestor room of the selected item
+        if(!inCollection) {
+            parentRoom = parentContainer.getParentRoom();
+        } else {
+            parentRoom = parentCollection.getParentRoom();
+        }
+
+        //verify that the item exists within this laboratory
+        if(lab.getRooms().contains(parentRoom)) {
+            if(inCollection && parentCollection.getContainers().contains(parentContainer)) {
+                return item.checkIn();
+
+            } else if(!inCollection && parentRoom.getContainers().contains(parentContainer)) {
+                return item.checkIn();
+            }
+        }
+
         return false;
     }
+
 
     //allow the user to change the quantity of an item
     public Boolean changeQuantity(ConsumableItem item, double amount, String memberID) {
