@@ -1,3 +1,4 @@
+
 package src.ui;
 
 import java.awt.BorderLayout;
@@ -27,6 +28,8 @@ public class ItemDetailPanel extends JPanel {
     private final JTextArea detailArea;
 
     private final JButton adjustQuantityButton;
+    private final JButton checkInButton;
+    private final JButton checkOutButton;
     private JPanel actions;
 
     private Item currenItem;
@@ -34,7 +37,7 @@ public class ItemDetailPanel extends JPanel {
     /** Creates an initially empty detail view. */
     public ItemDetailPanel() {
         super(new BorderLayout(8, 8));
-        // Keep details read-only here; inventory changes belong in controller operations.
+
         setBorder(BorderFactory.createTitledBorder("Item Details"));
         setPreferredSize(new Dimension(280, 260));
 
@@ -51,8 +54,16 @@ public class ItemDetailPanel extends JPanel {
 
         //initialize button for quantity changes in consumable items
         adjustQuantityButton = new JButton("Adjust Quantity");
-        actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+
+        //initialize separate buttons for checking reusable items in and out
+        checkInButton = new JButton("Check In");
+        checkOutButton = new JButton("Check Out");
+
+        actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.add(adjustQuantityButton);
+        actions.add(checkInButton);
+        actions.add(checkOutButton);
+
         add(actions, BorderLayout.SOUTH);
 
         clear();
@@ -64,39 +75,73 @@ public class ItemDetailPanel extends JPanel {
      * @param item item to display; null clears the panel
      */
     public void setItem(Item item) {
-        if (item == null) {
+        if(item == null) {
             clear();
             return;
         }
 
         currenItem = item;
 
+        //only show quantity adjustments for consumable items
         adjustQuantityButton.setVisible(item instanceof ConsumableItem);
 
+        //R4.1: The system shall provide an item checkout interface accessible to authorized Users.
+        //R4.11: The system shall provide an item check-in interface accessible to authorized Users.
+        checkInButton.setVisible(item instanceof ReusableItem);
+        checkOutButton.setVisible(item instanceof ReusableItem);
+
+        //enable the correct button based on the selected item's status
+        if(item instanceof ReusableItem) {
+            ReusableItem reusable = (ReusableItem) item;
+
+            if(reusable.isCheckedOut()) {
+                checkInButton.setEnabled(true);
+                checkOutButton.setEnabled(false);
+            } else {
+                checkInButton.setEnabled(false);
+                checkOutButton.setEnabled(true);
+            }
+        }
+
         titleLabel.setText(item.getName());
+
         StringBuilder details = new StringBuilder();
-        // Show common fields first, then type-specific properties for each inventory item.
+
         details.append("Location: ").append(item.getPath()).append("\n");
         details.append("ID: ").append(item.getItemID()).append("\n");
-        details.append("Description: ").append(item.getDescription() == null || item.getDescription().isBlank() ? "No description available" : item.getDescription()).append("\n\n");
+        details.append("Description: ")
+                .append(item.getDescription() == null || item.getDescription().isBlank()
+                        ? "No description available" : item.getDescription())
+                .append("\n\n");
 
-        if (item instanceof ConsumableItem) {
+        if(item instanceof ConsumableItem) {
             ConsumableItem consumable = (ConsumableItem) item;
+
             details.append("Type: Consumable\n");
-            details.append("Quantity: ").append(consumable.getQuantity()).append(" ").append(consumable.getUnit()).append("\n");
-        } else if (item instanceof ReusableItem) {
+            details.append("Quantity: ").append(consumable.getQuantity())
+                    .append(" ").append(consumable.getUnit()).append("\n");
+
+        } else if(item instanceof ReusableItem) {
             ReusableItem reusable = (ReusableItem) item;
+
             details.append("Type: Reusable\n");
-            details.append("Checked out: ").append(reusable.isCheckedOut() ? "Yes" : "No").append("\n");
-            if (reusable.isCheckedOut()) {
+
+            if(reusable.isCheckedOut()) {
+                details.append("Status: Checked Out\n");
                 details.append("Holder ID: ").append(reusable.getHolderID()).append("\n");
                 details.append("Check-out time: ").append(reusable.getCheckOutTime()).append("\n");
+            } else {
+                details.append("Status: Available\n");
             }
+
         } else {
             details.append("Type: Item\n");
         }
 
         detailArea.setText(details.toString());
+
+        revalidate();
+        repaint();
     }
 
     /** Clears the item details and restores the empty-state message. */
@@ -104,18 +149,40 @@ public class ItemDetailPanel extends JPanel {
         currenItem = null;
 
         adjustQuantityButton.setVisible(false);
-        
+        checkInButton.setVisible(false);
+        checkOutButton.setVisible(false);
+
         titleLabel.setText("No item selected");
         detailArea.setText("Select an item to view its details.");
+
+        revalidate();
+        repaint();
     }
 
-    //getter to obtian selected item
+    //getter to obtain selected item
     public Item getItem() {
         return currenItem;
     }
 
-    //have an action listener set up for quantity change button while keeping operational logic in main
+    //have an action listener set up for quantity changes
     public void addAdjustQuantityListener(ActionListener listener) {
         adjustQuantityButton.addActionListener(listener);
     }
+
+    //have an action listener set up for checking in reusable items
+    public void addCheckInListener(ActionListener listener) {
+        checkInButton.addActionListener(listener);
+    }
+
+    //have an action listener set up for checking out reusable items
+    public void addCheckOutListener(ActionListener listener) {
+        checkOutButton.addActionListener(listener);
+    }
+
+    //connect both check-in and checkout buttons to the existing MainScreen logic
+    public void addCheckInOutListener(ActionListener listener) {
+        checkInButton.addActionListener(listener);
+        checkOutButton.addActionListener(listener);
+    }
+
 }

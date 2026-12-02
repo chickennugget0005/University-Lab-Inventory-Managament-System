@@ -400,6 +400,131 @@ public class AppController {
                 + " (ID " + item.getItemID() + ") previously held by Student ID " + previousHolder);
     }
 
+    //R6.2: The system shall allow Users to enter the required information for a new inventory item.
+    //R6.3: The system shall prompt Users to select an existing container as the item's storage location.
+    //R6.9: The system shall prevent an item from being added if its quantity is less than zero.
+    //R6.10: The system shall prevent an item from being added if its selected container does not exist.
+    //R6.11: The system shall store the new item's information, quantity, unit of measurement, location, and optional low-stock threshold in the inventory database.
+    public synchronized ConsumableItem addConsumableItem(Member member, Container container, String name, String description, double quantity, String unit, Double lowStockThreshold) {
+        requireLogin(member);
+
+        //verify that the required information was provided
+        if(name == null || name.trim().isEmpty() || unit == null || unit.trim().isEmpty()) {
+            throw new IllegalArgumentException("Item name and unit of measurement are required.");
+        }
+
+        if(container == null) {
+            throw new IllegalArgumentException("Select a container for the new item.");
+        }
+
+        //prevent invalid characters from corrupting the inventory save file
+        String itemDescription = description == null ? "" : description.trim();
+
+        for(String value : new String[]{name, itemDescription, unit}) {
+            if(value.contains("|") || value.contains("\n") || value.contains("\r")) {
+                throw new IllegalArgumentException("Item information contains invalid characters.");
+            }
+        }
+
+        //R6.6: The system shall support whole-number quantities for discrete items.
+        //R6.7: The system shall support decimal quantities for non-discrete consumables.
+        if(Double.isNaN(quantity) || Double.isInfinite(quantity) || quantity < 0) {
+            throw new IllegalArgumentException("Quantity must be a valid number greater than or equal to zero.");
+        }
+
+        String itemUnit = unit.trim();
+
+        //prevent decimal quantities for items measured in whole pieces
+        boolean discrete = itemUnit.equalsIgnoreCase("pieces")
+                || itemUnit.equalsIgnoreCase("tips")
+                || itemUnit.equalsIgnoreCase("units");
+
+        if(discrete && quantity != Math.floor(quantity)) {
+            throw new IllegalArgumentException("This unit requires a whole-number quantity.");
+        }
+
+        //R6.8: The system shall allow Users to establish an optional low-stock threshold when adding an item.
+        if(lowStockThreshold != null) {
+            if(Double.isNaN(lowStockThreshold) || Double.isInfinite(lowStockThreshold) || lowStockThreshold < 0) {
+                throw new IllegalArgumentException("Low-stock threshold must be a valid non-negative number.");
+            }
+
+            if(discrete && lowStockThreshold != Math.floor(lowStockThreshold)) {
+                throw new IllegalArgumentException("Low-stock threshold must be a whole number for this unit.");
+            }
+        }
+
+        //create the item in the selected container
+        ConsumableItem item = inventoryManager.createConsumableItem(container, name.trim(), member.getStudentID());
+
+        if(item == null) {
+            throw new IllegalArgumentException("The selected container does not exist in the laboratory.");
+        }
+
+        //store the entered item information
+        if(!itemDescription.isEmpty()) {
+            item.setDescription(itemDescription);
+        }
+
+        item.setQuantity(quantity);
+        item.setUnit(itemUnit);
+
+        if(lowStockThreshold != null) {
+            item.setLowStockThreshold(lowStockThreshold);
+        }
+
+        //save the updated inventory and record the change
+        saveInventoryChange(member, "ITEM_ADDED", "Added consumable item " + item.getName()
+                + " (ID " + item.getItemID() + ") to " + container.getPath());
+
+        return item;
+    }
+
+    //R6.2: The system shall allow Users to enter the required information for a new inventory item.
+    //R6.3: The system shall prompt Users to select an existing container as the item's storage location.
+    //R6.10: The system shall prevent an item from being added if its selected container does not exist.
+    //R6.11: The system shall store the new item's information and location in the inventory database.
+    
+    public synchronized ReusableItem addReusableItem(Member member, Container container, String name, String description) {
+        requireLogin(member);
+
+        //verify that required information was provided
+        if(name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Item name is required.");
+        }
+
+        if(container == null) {
+            throw new IllegalArgumentException("Select a container for the new item.");
+        }
+
+        //prevent invalid characters from corrupting the inventory save file
+        String itemDescription = description == null ? "" : description.trim();
+
+        for(String value : new String[]{name, itemDescription}) {
+            if(value.contains("|") || value.contains("\n") || value.contains("\r")) {
+                throw new IllegalArgumentException("Item information contains invalid characters.");
+            }
+        }
+
+        //create a reusable item within the selected container
+        ReusableItem item = inventoryManager.createReusableItem(container, name.trim(), member.getStudentID());
+
+        if(item == null) {
+            throw new IllegalArgumentException("The selected container does not exist in the laboratory.");
+        }
+
+        //store the description if one was provided
+        if(!itemDescription.isEmpty()) {
+            item.setDescription(itemDescription);
+        }
+
+        //save the updated inventory and record the change
+        saveInventoryChange(member, "ITEM_ADDED", "Added reusable item " + item.getName()
+                + " (ID " + item.getItemID() + ") to " + container.getPath());
+
+        return item;
+    }
+
     //R5.2: The system shall allow authorized Users and Administrators to modify the value for the quantity of an existing inventory item.
     //R5.5: The system shall prevent quantity adjustments that would cause an item's stored quantity to fall below zero.
     //R5.6: The system shall validate the requested quantity adjustment before updating the inventory database.

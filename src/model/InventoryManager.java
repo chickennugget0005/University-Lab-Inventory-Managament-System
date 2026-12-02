@@ -70,6 +70,11 @@ public class InventoryManager {
     public ReusableItem createReusableItem(Container container, String name, String memberID) {
         Room parentRoom;
         
+        //verify that a container was selected
+        if(container == null) {
+            return null;
+        }
+
         //obtain the ancestor room of the container given
         if(container.getParentCollection() == null) {
             parentRoom = container.getParentRoom();
@@ -80,6 +85,19 @@ public class InventoryManager {
 
         //determine if the item has a valid filepath to be placed in the lab and if so, add it
         if(lab.getRooms().contains(parentRoom)) {
+
+            //verify that the selected container belongs to the laboratory
+            if(container.getParentCollection() == null && !parentRoom.getContainers().contains(container)) {
+                return null;
+            }
+
+            //verify that a container inside a collection belongs to the laboratory
+            if(container.getParentCollection() != null &&
+                    (!parentRoom.getCollections().contains(container.getParentCollection()) ||
+                    !container.getParentCollection().getContainers().contains(container))) {
+                return null;
+            }
+
             ReusableItem item = new ReusableItem(lab.generateID(), name, container);
             
             if(container.addItem(item)) { //only return object if the action succeded
@@ -93,6 +111,11 @@ public class InventoryManager {
     //create a new consumable item within a container (only if said container exists)
     public ConsumableItem createConsumableItem(Container container, String name, String memberID) {
         Room parentRoom;
+
+        //verify that a container was selected
+        if(container == null) {
+            return null;
+        }
         
         //obtain the ancestor room of the container given
         if(container.getParentCollection() == null) {
@@ -104,6 +127,19 @@ public class InventoryManager {
 
         //determine if the item has a valid filepath to be placed in the lab and if so, add it
         if(lab.getRooms().contains(parentRoom)) {
+
+            //verify that the selected container belongs to the laboratory
+            if(container.getParentCollection() == null && !parentRoom.getContainers().contains(container)) {
+                return null;
+            }
+
+            //verify that a container inside a collection belongs to the laboratory
+            if(container.getParentCollection() != null &&
+                    (!parentRoom.getCollections().contains(container.getParentCollection()) ||
+                    !container.getParentCollection().getContainers().contains(container))) {
+                return null;
+            }
+
             ConsumableItem item = new ConsumableItem(lab.generateID(), name, container);
             
             if(container.addItem(item)) { //only return object if the action succeded
