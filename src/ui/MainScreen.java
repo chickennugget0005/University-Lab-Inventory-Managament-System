@@ -28,7 +28,7 @@ import java.awt.GridLayout;
 import java.util.ArrayList;
 import javax.swing.JComboBox;
 import javax.swing.JTextField;
-import src.model.ReusableItem;
+import javax.swing.tree.DefaultTreeModel;
 
 //Main inventory workspace for authenticated members and administrators.
 public class MainScreen extends JFrame {
@@ -37,15 +37,15 @@ public class MainScreen extends JFrame {
     public MainScreen(Member member, AppController controller) {
         setTitle("ULIMS - Inventory");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        // default window dimensions.
         setSize(1150, 650);
         setMinimumSize(new Dimension(850, 480));
         setLocationRelativeTo(null);
 
         // Show the logged-in identity and role so access differences are visible.
         String role = controller.hasAdminPermission(member) ? "Administrator" : "Member";
-        JLabel heading = new JLabel(controller.getCurrentLab().getName() + " | " + role
-                + " | " + member.getStudentID()
-                + (controller.isDemoMode() ? " | SAMPLE INVENTORY MODE" : ""));
+        JLabel heading = new JLabel(controller.getCurrentLab().getName() + " | " + role + " | " + member.getStudentID() + (controller.isDemoMode() ? " | SAMPLE INVENTORY MODE" : ""));
         heading.setFont(new Font("SansSerif", Font.BOLD, 17));
         heading.setBorder(BorderFactory.createEmptyBorder(10, 12, 4, 12));
         
@@ -123,19 +123,14 @@ public class MainScreen extends JFrame {
 
             if(checkedOut) {
                 action = "Check In";
-                message = "Check in " + reusable.getName() + "?\n\n"
-                        + "ID: " + reusable.getItemID() + "\n"
-                        + "Currently checked out to: " + reusable.getHolderID();
+                message = "Check in " + reusable.getName() + "?\n\n" + "ID: " + reusable.getItemID() + "\n" + "Currently checked out to: " + reusable.getHolderID();
             } else {
                 action = "Check Out";
-                message = "Check out " + reusable.getName() + "?\n\n"
-                        + "ID: " + reusable.getItemID() + "\n"
-                        + "Student ID: " + member.getStudentID();
+                message = "Check out " + reusable.getName() + "?\n\n" + "ID: " + reusable.getItemID() + "\n" + "Student ID: " + member.getStudentID();
             }
 
             //request confirmation before proceeding
-            int choice = JOptionPane.showConfirmDialog(this, message, action,
-                    JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            int choice = JOptionPane.showConfirmDialog(this, message, action, JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 
             if(choice != JOptionPane.YES_OPTION) {
                 return;
@@ -146,16 +141,11 @@ public class MainScreen extends JFrame {
                 if(checkedOut) {
                     controller.checkInItem(member, reusable);
 
-                    JOptionPane.showMessageDialog(this,
-                            reusable.getName() + " was successfully checked in.",
-                            "Check In", JOptionPane.INFORMATION_MESSAGE);
+                    JOptionPane.showMessageDialog(this, reusable.getName() + " was successfully checked in.", "Check In", JOptionPane.INFORMATION_MESSAGE);
                 } else {
                     controller.checkOutItem(member, reusable);
 
-                    JOptionPane.showMessageDialog(this,
-                            reusable.getName() + " was successfully checked out to "
-                            + member.getStudentID() + ".",
-                            "Check Out", JOptionPane.INFORMATION_MESSAGE);
+                    JOptionPane.showMessageDialog(this, reusable.getName() + " was successfully checked out to " + member.getStudentID() + ".", "Check Out", JOptionPane.INFORMATION_MESSAGE);
                 }
 
                 //refresh the GUI to display the updated availability
@@ -163,12 +153,18 @@ public class MainScreen extends JFrame {
 
             } catch(IllegalArgumentException | IllegalStateException | SecurityException e) {
                 //notify the user if the operation cannot be completed
-                JOptionPane.showMessageDialog(this, e.getMessage(),
-                        action, JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, e.getMessage(), action, JOptionPane.ERROR_MESSAGE);
             }
         });
 
-        JTree tree = new JTree(buildTree(controller.getCurrentLab()));
+        //use the node's actual type to determine whether it can expand. (rooms, container collections, and containers get a folder icon, items get a file icon)
+        JTree tree = new JTree(new DefaultTreeModel(
+                buildTree(controller.getCurrentLab()), true));
+
+        //show expand/collapse controls for every structural node
+        tree.setRootVisible(true);
+        tree.setShowsRootHandles(true);
+
         tree.addTreeSelectionListener(event -> {
             DefaultMutableTreeNode node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
             if (node == null) return;
@@ -179,8 +175,11 @@ public class MainScreen extends JFrame {
                 else detailPanel.clear();
             }
         });
-        // Expand the hierarchy tree
-        for (int index = 0; index < tree.getRowCount(); index++) tree.expandRow(index);
+        //show the laboratory root, but leave rooms collapsed initially
+        tree.expandRow(0); // This has all the rooms collapsed intitially, so the user can expand them as needed.
+        // If you want to expand all rooms initially, you can use the following code instead:
+        // for (int index = 0; index < tree.getRowCount(); index++) tree.expandRow(index);
+        // TODO: Consider adding a "Expand All" button for convenience.
         JPanel treePanel = new JPanel(new BorderLayout());
         treePanel.setBorder(BorderFactory.createTitledBorder("Laboratory Structure"));
         treePanel.add(new JScrollPane(tree), BorderLayout.CENTER);
@@ -248,7 +247,7 @@ public class MainScreen extends JFrame {
 
             //R10.1: The system shall display container management functions only to Administrators.
             //R10.2: The system shall provide a container management interface.
-            JButton manageContainersButton = new JButton("Manage Containers");
+            JButton manageContainersButton = new JButton("Manage Structure");
 
             manageContainersButton.addActionListener(event -> {
                 manageContainers(member, controller, tree);
@@ -262,8 +261,7 @@ public class MainScreen extends JFrame {
         logout.addActionListener(event -> {
             // Dispose child windows so admin previews cannot stay open after logout.
             for (java.awt.Window window : java.awt.Window.getWindows()) {
-                if (window != this && (window instanceof UserManagementScreen
-                        || window instanceof ChangeLogScreen)) window.dispose();
+                if (window != this && (window instanceof UserManagementScreen || window instanceof ChangeLogScreen)) window.dispose();
             }
             dispose();
             SwingUtilities.invokeLater(() -> new LoginScreen(controller).setVisible(true));
@@ -274,10 +272,15 @@ public class MainScreen extends JFrame {
         header.add(controls, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
 
-        JLabel footer = new JLabel("  Inventory items: " + controller.getAllItems().size()
-                + (controller.isDemoMode() ? " (temporary sample data; not saved)" : ""));
+        JLabel footer = new JLabel("  Inventory items: " + controller.getAllItems().size() + (controller.isDemoMode() ? " (temporary sample data; not saved)" : ""));
         footer.setBorder(BorderFactory.createEmptyBorder(6, 6, 8, 6));
         add(footer, BorderLayout.SOUTH);
+
+        //maximize the inventory window after it becomes visible
+        SwingUtilities.invokeLater(() -> {
+            setExtendedState(JFrame.MAXIMIZED_BOTH);
+        });
+
     }
 
     // Build the real model hierarchy without relying on unfinished model toString methods.
@@ -406,13 +409,11 @@ public class MainScreen extends JFrame {
                 }
 
                 //create the consumable item using AppController
-                controller.addConsumableItem(member, selectedContainer, itemName.getText(),
-                        itemDescription.getText(), quantity, (String) itemUnit.getSelectedItem(), threshold);
+                controller.addConsumableItem(member, selectedContainer, itemName.getText(), itemDescription.getText(), quantity, (String) itemUnit.getSelectedItem(), threshold);
 
             } else {
                 //create the reusable item using AppController
-                controller.addReusableItem(member, selectedContainer, itemName.getText(),
-                        itemDescription.getText());
+                controller.addReusableItem(member, selectedContainer, itemName.getText(), itemDescription.getText());
             }
 
             //R6.12: The system shall display confirmation when the item is successfully added.
@@ -431,140 +432,295 @@ public class MainScreen extends JFrame {
         }
     }
 
-    //R10.2: The system shall provide a container management interface that allows Administrators to add, modify, and remove containers.
-    //R10.6: The system shall allow Administrators to select existing containers for removal.
+    //R10: Manage the laboratory inventory structure.
+    //Administrators may create rooms, collections, and containers.
+    //Existing containers may also be renamed or removed.
     private void manageContainers(Member member, AppController controller, JTree tree) {
         try {
-            //verify that the user has administrator permissions
             controller.requireAdmin(member);
 
-            //retrieve the selected object from the inventory tree
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
+            //retrieve the currently selected inventory tree object, if any
+            DefaultMutableTreeNode node =
+                    (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
 
-            if(node == null || !(node.getUserObject() instanceof InventoryNode)) {
-                throw new IllegalArgumentException("Select a room, collection, or container from the inventory tree first.");
+            Object selected = null;
+
+            if(node != null && node.getUserObject() instanceof InventoryNode) {
+                selected = ((InventoryNode) node.getUserObject()).object;
             }
 
-            Object selected = ((InventoryNode) node.getUserObject()).object;
+            //display all available structure management operations
+            String[] options = {
+                "Add Room",
+                "Add Collection",
+                "Add Container",
+                "Rename Selected",
+                "Remove Selected",
+                "Cancel"
+            };
 
-            //display available container management options
-            String[] options = {"Add Container", "Rename Container", "Remove Container", "Cancel"};
-
-            int action = JOptionPane.showOptionDialog(this,
-                    "Select the desired operation.\n\n"
-                    + "Add Container: Select a room or collection.\n"
-                    + "Rename Container: Select an existing container.\n"
-                    + "Remove Container: Select an existing empty container.",
-                    "Manage Containers",
-                    JOptionPane.DEFAULT_OPTION,
-                    JOptionPane.QUESTION_MESSAGE,
-                    null, options, options[0]);
+            int action = JOptionPane.showOptionDialog(this, "Select an inventory structure operation.", "Manage Inventory Structure", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
 
             if(action == 0) {
-                //R10.3: Allow Administrators to create containers within the existing lab structure.
-
-                //verify that the selected parent is a room or collection
-                if(!(selected instanceof Room) && !(selected instanceof ContainerCollection)) {
-                    throw new IllegalArgumentException("Select a room or container collection before adding a container.");
-                }
-
-                //prompt for the new container name
-                String name = JOptionPane.showInputDialog(this,
-                        "Enter the name of the new container:",
-                        "Add Container", JOptionPane.QUESTION_MESSAGE);
+                //create a new room directly inside the laboratory
+                String name = JOptionPane.showInputDialog(this, "Enter the name of the new room:", "Add Room", JOptionPane.QUESTION_MESSAGE);
 
                 if(name == null) {
-                    return; //operation cancelled
+                    return;
                 }
 
-                //create the container within the selected parent
-                if(selected instanceof Room) {
-                    controller.addContainerToRoom(member, (Room) selected, name);
-                } else {
-                    controller.addContainerToCollection(member, (ContainerCollection) selected, name);
-                }
+                controller.addRoom(member, name);
 
-                //R10.14: Display confirmation when a container is successfully added.
-                JOptionPane.showMessageDialog(this,
-                        "Container successfully added.",
-                        "Manage Containers", JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.showMessageDialog(this, "Room successfully added.", "Add Room", JOptionPane.INFORMATION_MESSAGE);
 
             } else if(action == 1) {
-                //R10.5: Allow Administrators to modify existing container information.
+                //create a new container collection inside an existing room
+                ArrayList<Room> rooms = controller.getCurrentLab().getRooms();
 
-                if(!(selected instanceof Container)) {
-                    throw new IllegalArgumentException("Select an existing container to rename.");
+                if(rooms.isEmpty()) {
+                    throw new IllegalStateException( "No rooms exist. Create a room first.");
                 }
 
-                Container container = (Container) selected;
+                //build a dropdown containing every room
+                JComboBox<String> roomSelection = new JComboBox<>();
 
-                //prompt the administrator for a new name
-                String name = JOptionPane.showInputDialog(this,
-                        "Enter a new name for " + container.getName() + ":",
-                        container.getName());
-
-                if(name == null) {
-                    return; //operation cancelled
+                for(Room room : rooms) {
+                    roomSelection.addItem(room.getName() + " (ID " + room.getRoomID() + ")");
                 }
 
-                //rename the container using the controller
-                controller.renameContainer(member, container, name);
+                //preselect the room selected in the tree, when possible
+                Room preferredRoom = null;
 
-                //R10.15: Display confirmation when a container is successfully modified.
-                JOptionPane.showMessageDialog(this,
-                        "Container successfully renamed.",
-                        "Manage Containers", JOptionPane.INFORMATION_MESSAGE);
+                if(selected instanceof Room) {
+                    preferredRoom = (Room) selected;
+                } else if(selected instanceof ContainerCollection) {
+                    preferredRoom = ((ContainerCollection) selected).getParentRoom();
+                }
+
+                if(preferredRoom != null && rooms.contains(preferredRoom)) {
+                    roomSelection.setSelectedIndex(rooms.indexOf(preferredRoom));
+                }
+
+                JTextField collectionName = new JTextField();
+
+                //show the parent room and collection name in one dialog
+                JPanel form = new JPanel(new GridLayout(2, 2, 10, 10));
+
+                form.add(new JLabel("Parent Room:"));
+                form.add(roomSelection);
+
+                form.add(new JLabel("Collection Name:"));
+                form.add(collectionName);
+
+                int choice = JOptionPane.showConfirmDialog(this, form, "Add Container Collection", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
+                if(choice != JOptionPane.OK_OPTION) {
+                    return;
+                }
+
+                //use the selected room as the collection's parent
+                Room parentRoom = rooms.get(roomSelection.getSelectedIndex());
+
+                controller.addContainerCollection(member,
+                        parentRoom, collectionName.getText());
+
+                JOptionPane.showMessageDialog(this, "Container collection successfully added.", "Add Collection", JOptionPane.INFORMATION_MESSAGE);
 
             } else if(action == 2) {
-                //R10.7: Verify that the selected container is empty before removal.
-                //R10.8: Prevent deletion of containers that contain inventory items.
+                //create a container inside a room or collection
+                ArrayList<Object> parents = new ArrayList<>();
+                JComboBox<String> parentSelection = new JComboBox<>();
 
-                if(!(selected instanceof Container)) {
-                    throw new IllegalArgumentException("Select an existing container to remove.");
+                //build all valid parent locations
+                for(Room room : controller.getCurrentLab().getRooms()) {
+                    parents.add(room);
+
+                    parentSelection.addItem( "Room: " + room.getPath() + " (ID " + room.getRoomID() + ")");
+
+                    for(ContainerCollection collection : room.getCollections()) {
+                        parents.add(collection);
+
+                        parentSelection.addItem( "Collection: " + collection.getPath() + " (ID " + collection.getCollectionID() + ")");
+                    }
                 }
 
-                Container container = (Container) selected;
-
-                //prevent deletion of nonempty containers
-                if(!container.isEmpty()) {
-                    throw new IllegalStateException("This container contains inventory items. Move or remove them before deleting the container.");
+                if(parents.isEmpty()) {
+                    throw new IllegalStateException( "No rooms exist. Create a room first.");
                 }
 
-                //R10.10: Request confirmation before removing an empty container.
-                int choice = JOptionPane.showConfirmDialog(this,
-                        "Are you sure you want to remove this empty container?\n\n"
-                        + "Name: " + container.getName() + "\n"
-                        + "ID: " + container.getContainerID() + "\n"
-                        + "Location: " + container.getPath(),
-                        "Confirm Container Removal",
-                        JOptionPane.YES_NO_OPTION,
-                        JOptionPane.WARNING_MESSAGE);
+                //preselect the location chosen in the tree, if possible
+                Object preferredParent = selected;
 
-                if(choice != JOptionPane.YES_OPTION) {
-                    return; //operation cancelled
+                if(selected instanceof Container) {
+                    Container container = (Container) selected;
+
+                    if(container.getParentCollection() != null) {
+                        preferredParent = container.getParentCollection();
+                    } else {
+                        preferredParent = container.getParentRoom();
+                    }
                 }
 
-                //remove the container using the controller
-                controller.removeContainer(member, container);
+                int parentIndex = parents.indexOf(preferredParent);
 
-                //R10.16: Display confirmation when a container is successfully removed.
-                JOptionPane.showMessageDialog(this,
-                        "Container successfully removed.",
-                        "Manage Containers", JOptionPane.INFORMATION_MESSAGE);
+                if(parentIndex >= 0) {
+                    parentSelection.setSelectedIndex(parentIndex);
+                }
+
+                JTextField containerName = new JTextField();
+
+                //show all available rooms and collections in a dropdown
+                JPanel form = new JPanel(new GridLayout(2, 2, 10, 10));
+
+                form.add(new JLabel("Storage Location:"));
+                form.add(parentSelection);
+
+                form.add(new JLabel("Container Name:"));
+                form.add(containerName);
+
+                int choice = JOptionPane.showConfirmDialog(this, form, "Add Container", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
+                if(choice != JOptionPane.OK_OPTION) {
+                    return;
+                }
+
+                //identify the actual selected parent object
+                Object parent = parents.get(parentSelection.getSelectedIndex());
+
+                if(parent instanceof Room) {
+                    controller.addContainerToRoom(member, (Room) parent, containerName.getText());
+
+                } else if(parent instanceof ContainerCollection) {
+                    controller.addContainerToCollection(member, (ContainerCollection) parent, containerName.getText());
+                }
+
+                JOptionPane.showMessageDialog(this, "Container successfully added.", "Add Container", JOptionPane.INFORMATION_MESSAGE);
+
+            } else if(action == 3) {
+                //rename an existing container or container collection
+
+                
+                if(selected instanceof Room) {
+                    //rename an existing room
+                    Room room = (Room) selected;
+
+                    String name = JOptionPane.showInputDialog(this, "Enter a new name for " + room.getName() + ":", room.getName());
+
+                    if(name == null) {
+                        return;
+                    }
+
+                    controller.renameRoom(member, room, name);
+
+                    JOptionPane.showMessageDialog(this, "Room successfully renamed.", "Rename Room", JOptionPane.INFORMATION_MESSAGE);
+
+                } else if(selected instanceof ContainerCollection) {
+                    ContainerCollection collection = (ContainerCollection) selected;
+
+                    String name = JOptionPane.showInputDialog(this, "Enter a new name for " + collection.getName() + ":", collection.getName());
+
+                    if(name == null) {
+                        return;
+                    }
+
+                    controller.renameContainerCollection(member, collection, name);
+
+                    JOptionPane.showMessageDialog(this, "Container collection successfully renamed.", "Rename Collection", JOptionPane.INFORMATION_MESSAGE);
+
+                } else if(selected instanceof Container) {
+                    Container container = (Container) selected;
+
+                    String name = JOptionPane.showInputDialog(this, "Enter a new name for " + container.getName() + ":", container.getName());
+
+                    if(name == null) {
+                        return;
+                    }
+
+                    controller.renameContainer(member, container, name);
+
+                    JOptionPane.showMessageDialog(this, "Container successfully renamed.", "Rename Container", JOptionPane.INFORMATION_MESSAGE);
+
+                } else {
+                    throw new IllegalArgumentException( "Select a room, container collection, or container to rename.");
+                }
+
+            
+            } else if(action == 4) {
+                //remove an existing empty room, collection, or container
+
+                if(selected instanceof Room) {
+                    //remove an existing empty room
+                    Room room = (Room) selected;
+
+                    if(!room.isEmpty()) {
+                        throw new IllegalStateException( "This room contains containers or container collections. " + "Remove them before deleting the room.");
+                    }
+
+                    //request confirmation before deletion
+                    int choice = JOptionPane.showConfirmDialog(this, "Remove this empty room?\n\n" + "Name: " + room.getName() + "\n" + "ID: " + room.getRoomID() + "\n" + "Location: " + room.getPath(), "Confirm Room Removal", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+
+                    if(choice != JOptionPane.YES_OPTION) {
+                        return;
+                    }
+
+                    controller.removeRoom(member, room);
+
+                    JOptionPane.showMessageDialog(this, "Room successfully removed.", "Remove Room", JOptionPane.INFORMATION_MESSAGE);
+
+                } else if(selected instanceof ContainerCollection) {
+                    ContainerCollection collection = (ContainerCollection) selected;
+
+                    //collections must contain no containers before deletion
+                    if(!collection.isEmpty()) {
+                        throw new IllegalStateException( "This container collection contains containers. " + "Remove them before deleting the collection.");
+                    }
+
+                    int choice = JOptionPane.showConfirmDialog(this, "Remove this empty container collection?\n\n" + "Name: " + collection.getName() + "\n" + "ID: " + collection.getCollectionID() + "\n" + "Location: " + collection.getPath(), "Confirm Collection Removal", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+
+                    if(choice != JOptionPane.YES_OPTION) {
+                        return;
+                    }
+
+                    controller.removeContainerCollection(member, collection);
+
+                    JOptionPane.showMessageDialog(this, "Container collection successfully removed.", "Remove Collection", JOptionPane.INFORMATION_MESSAGE);
+
+                } else if(selected instanceof Container) {
+                    Container container = (Container) selected;
+
+                    //containers must contain no items before deletion
+                    if(!container.isEmpty()) {
+                        throw new IllegalStateException( "This container contains inventory items. " + "Remove or relocate them before deleting it.");
+                    }
+
+                    int choice = JOptionPane.showConfirmDialog(this, "Remove this empty container?\n\n" + "Name: " + container.getName() + "\n" + "ID: " + container.getContainerID() + "\n" + "Location: " + container.getPath(), "Confirm Container Removal", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+
+                    if(choice != JOptionPane.YES_OPTION) {
+                        return;
+                    }
+
+                    controller.removeContainer(member, container);
+
+                    JOptionPane.showMessageDialog(this, "Container successfully removed.", "Remove Container", JOptionPane.INFORMATION_MESSAGE);
+
+                } else {
+                    throw new IllegalArgumentException( "Select a room, container collection, or container to remove.");
+                }
 
             } else {
-                return; //operation cancelled
+                //operation cancelled
+                return;
             }
 
-            //refresh the inventory tree after a successful change
+            //refresh the GUI after successful changes
             refresh(member, controller);
 
         } catch(IllegalArgumentException | IllegalStateException | SecurityException e) {
-            //R10.17: Notify the Administrator when a container management action is invalid.
-            JOptionPane.showMessageDialog(this, e.getMessage(),
-                    "Manage Containers", JOptionPane.ERROR_MESSAGE);
+
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Manage Inventory Structure", JOptionPane.ERROR_MESSAGE);
         }
     }
+
 
     //refresh the screen with the latest state of the inventory
     private void refresh(Member member, AppController controller) {
@@ -577,9 +733,16 @@ public class MainScreen extends JFrame {
         parent.add(containerNode);
         for (Item item : container.getItems()) containerNode.add(node(item.getName(), item));
     }
-
+    
+    //create inventory tree nodes with the correct folder or file behavior
     private DefaultMutableTreeNode node(String label, Object object) {
-        return new DefaultMutableTreeNode(new InventoryNode(label, object));
+
+        //rooms, collections, and containers are always expandable structures
+        //even when they currently contain no children
+        boolean allowsChildren = object instanceof Lab || object instanceof Room || object instanceof ContainerCollection || object instanceof Container;
+
+        //individual inventory items cannot contain additional tree nodes
+        return new DefaultMutableTreeNode(new InventoryNode(label, object), allowsChildren);
     }
 
     // Keep a reference to the underlying object so selecting an item opens its details.

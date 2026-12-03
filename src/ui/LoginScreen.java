@@ -49,6 +49,7 @@ public class LoginScreen extends JFrame {
         setSize(520, 360);
         setMinimumSize(new Dimension(480, 300));
         setLocationRelativeTo(null);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
         setResizable(false);
 
         JPanel panel = new JPanel(new GridBagLayout());

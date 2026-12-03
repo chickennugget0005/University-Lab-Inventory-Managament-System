@@ -116,16 +116,13 @@ public class AppController {
         }
 
         // Say no to drugs (Say no to empty fields), so you always know who you are (so there is always an identity)
-        if (labName == null || labName.trim().isEmpty()
-                || administratorId == null || administratorId.trim().isEmpty()) {
+        if (labName == null || labName.trim().isEmpty() || administratorId == null || administratorId.trim().isEmpty()) {
             throw new IllegalArgumentException("Lab name and administrator Student ID are required.");
         }
 
         // The existing data files are line-based and member fields use '|'.
         // Reject extra "|" that would corrupt information
-        if (administratorId.contains("|") || administratorId.contains("\n")
-                || administratorId.contains("\r") || labName.contains("\n")
-                || labName.contains("\r")) {
+        if (administratorId.contains("|") || administratorId.contains("\n") || administratorId.contains("\r") || labName.contains("\n") || labName.contains("\r")) {
             throw new IllegalArgumentException("Lab name and Student ID contain invalid characters.");
         }
 
@@ -228,10 +225,7 @@ public class AppController {
     public synchronized Member addMember(Member administrator, String studentId, String name,
             boolean makeAdministrator) {
         final Member[] added = new Member[1];
-        saveMemberChange(administrator, "USER_ADDED", "Added Student ID " + safe(studentId)
-                + (makeAdministrator ? " as Administrator" : " as Member"), manager -> {
-            added[0] = manager.addMember(studentId, name, makeAdministrator);
-        });
+        saveMemberChange(administrator, "USER_ADDED", "Added Student ID " + safe(studentId) + (makeAdministrator ? " as Administrator" : " as Member"), manager -> { added[0] = manager.addMember(studentId, name, makeAdministrator); });
         return added[0];
     }
 
@@ -240,16 +234,14 @@ public class AppController {
     // R8.7: The system shall update the user's authorization status in the Lab Member Database when a valid management action is confirmed.
     // R8.9: The system shall deny access to users whose authorization has been removed.
     public synchronized void removeMember(Member administrator, String studentId) {
-        saveMemberChange(administrator, "USER_REMOVED", "Removed Student ID " + safe(studentId),
-            manager -> manager.removeMember(studentId));
+        saveMemberChange(administrator, "USER_REMOVED", "Removed Student ID " + safe(studentId), manager -> manager.removeMember(studentId));
     }
 
     // R9.3: The system shall only allow promotion of users which currently possess member permissions.
     // R9.6: The system shall update the lab member database with new user permissions when an action is successful. 
     // R9.7: The system shall apply new user permissions at the next target user login to the system.
     public synchronized void promoteMember(Member administrator, String studentId) {
-        saveMemberChange(administrator, "USER_PROMOTED", "Promoted Student ID " + safe(studentId),
-            manager -> manager.promoteMember(studentId));
+        saveMemberChange(administrator, "USER_PROMOTED", "Promoted Student ID " + safe(studentId), manager -> manager.promoteMember(studentId));
     }
 
     // R9.4: The system shall only allow demotion of users which currently possess administrator permissions. 
@@ -257,8 +249,7 @@ public class AppController {
     // R9.6: The system shall update the lab member database with new user permissions when an action is successful.
     // R9.7: The system shall apply new user permissions at the next target user login to the system.
     public synchronized void demoteMember(Member administrator, String studentId) {
-        saveMemberChange(administrator, "USER_DEMOTED", "Demoted Student ID " + safe(studentId),
-            manager -> manager.demoteMember(studentId));
+        saveMemberChange(administrator, "USER_DEMOTED", "Demoted Student ID " + safe(studentId), manager -> manager.demoteMember(studentId));
     }
 
     // R8.1: The system shall display user management functions only to authorized Administrators. 
@@ -267,8 +258,7 @@ public class AppController {
     // R9.6: The system shall update the lab member database with new user permissions when an action is successful.
     // R8.10: The system shall record successful user management changes in the system's change log.
     // General: Compute an independent candidate list first. If saving the log fails, attempt to restore the previous member file before reporting error.
-    private void saveMemberChange(Member administrator, String action, String details,
-            Consumer<MemberManager> change) {
+    private void saveMemberChange(Member administrator, String action, String details, Consumer<MemberManager> change) {
         requireAdmin(administrator);
         List<Member> previous = new MemberManager(members).getMembers();
         MemberManager pending = new MemberManager(members);
@@ -283,10 +273,7 @@ public class AppController {
                 administrator.getStudentID(), action, details);
         if (!ChangeLogFileManager.appendEntry(entry)) {
             if (!MemberFileManager.writeMembers(previous)) {
-                throw new IllegalStateException(
-                    "Could not record the change and could not restore the member database. "
-                    + "The administrator must repair the files before continuing."
-                );
+                throw new IllegalStateException( "Could not record the change and could not restore the member database. " + "The administrator must repair the files before continuing." );
             }
             throw new IllegalStateException("Could not write to the change log. No change was saved.");
         }
@@ -356,13 +343,54 @@ public class AppController {
         String newName = name.trim();
 
         //prevent characters that would damage the saved inventory structure
-        if(newName.contains("|") || newName.contains("/")
-                || newName.contains("\\") || newName.contains("\n")
-                || newName.contains("\r")) {
+        if(newName.contains("|") || newName.contains("/") || newName.contains("\\") || newName.contains("\n") || newName.contains("\r")) {
             throw new IllegalArgumentException("Container name contains invalid characters.");
         }
 
         return newName;
+    }
+
+    //R10: Allow Administrators to create new rooms in the laboratory.
+    public synchronized Room addRoom(Member admin, String name) {
+        requireAdmin(admin);
+
+        //validate the entered room name
+        String roomName = validateContainerName(name);
+
+        //create the room using the existing inventory manager
+        Room room = inventoryManager.createRoom(roomName, admin.getStudentID());
+
+        if(room == null) {
+            throw new IllegalArgumentException("The room could not be created.");
+        }
+
+        //save the updated laboratory and record the operation
+        saveInventoryChange(admin, "ROOM_ADDED","Added room " + room.getName() + " (ID " + room.getRoomID() + ")");
+        return room;
+    }
+
+    //R10: Allow Administrators to create container collections inside existing rooms.
+    public synchronized ContainerCollection addContainerCollection(Member admin, Room room, String name) {
+        requireAdmin(admin);
+
+        //verify that the selected parent room exists in the laboratory
+        if(room == null || !currentLab.getRooms().contains(room)) {
+            throw new IllegalArgumentException("Select an existing room.");
+        }
+
+        //validate the new collection name
+        String collectionName = validateContainerName(name);
+
+        //create the collection inside its selected room
+        ContainerCollection collection = inventoryManager.createCollection(room, collectionName, admin.getStudentID());
+
+        if(collection == null) {
+            throw new IllegalArgumentException("The container collection could not be created.");
+        }
+
+        //save the new collection and record the operation
+        saveInventoryChange(admin, "COLLECTION_ADDED", "Added collection " + collection.getName() + " (ID " + collection.getCollectionID() + ") to " + room.getPath());
+        return collection;
     }
 
     //R10.3: The system shall allow Administrators to create new containers within the existing laboratory structure.
@@ -386,11 +414,7 @@ public class AppController {
 
         //R10.12: Update the stored container information.
         //R10.13: Record successful changes in the system's change log.
-        saveInventoryChange(admin, "CONTAINER_ADDED",
-                "Added container " + container.getName()
-                + " (ID " + container.getContainerID()
-                + ") to " + room.getPath());
-
+        saveInventoryChange(admin, "CONTAINER_ADDED", "Added container " + container.getName() + " (ID " + container.getContainerID() + ") to " + room.getPath());
         return container;
     }
 
@@ -421,11 +445,7 @@ public class AppController {
         }
 
         //save the updated inventory and record the operation
-        saveInventoryChange(admin, "CONTAINER_ADDED",
-                "Added container " + container.getName()
-                + " (ID " + container.getContainerID()
-                + ") to " + collection.getPath());
-
+        saveInventoryChange(admin, "CONTAINER_ADDED", "Added container " + container.getName() + " (ID " + container.getContainerID() + ") to " + collection.getPath());
         return container;
     }
 
@@ -452,10 +472,7 @@ public class AppController {
         }
 
         //save the updated name and record the operation
-        saveInventoryChange(admin, "CONTAINER_RENAMED",
-                "Renamed container " + previousName
-                + " to " + newName
-                + " (ID " + container.getContainerID() + ")");
+        saveInventoryChange(admin, "CONTAINER_RENAMED", "Renamed container " + previousName + " to " + newName + " (ID " + container.getContainerID() + ")");
     }
 
     //R10.7: The system shall verify that a selected container is empty before allowing its removal.
@@ -483,10 +500,120 @@ public class AppController {
         }
 
         //save the updated inventory and record the removal
-        saveInventoryChange(admin, "CONTAINER_REMOVED",
-                "Removed empty container " + containerPath
-                + " (ID " + containerID + ")");
+        saveInventoryChange(admin, "CONTAINER_REMOVED", "Removed empty container " + containerPath + " (ID " + containerID + ")");
     }
+
+    //R10: Allow Administrators to rename existing container collections.
+    public synchronized void renameContainerCollection(Member admin,
+            ContainerCollection collection, String name) {
+
+        requireAdmin(admin);
+
+        //verify that the collection belongs to the current laboratory
+        if(collection == null || collection.getParentRoom() == null
+                || !currentLab.getRooms().contains(collection.getParentRoom())
+                || !collection.getParentRoom().getCollections().contains(collection)) {
+            throw new IllegalArgumentException("The selected container collection does not exist in the laboratory.");
+        }
+
+        //validate the new name
+        String newName = validateContainerName(name);
+        String previousName = collection.getName();
+
+        if(previousName.equals(newName)) {
+            throw new IllegalArgumentException("The container collection already has that name.");
+        }
+
+        //rename the collection
+        if(!collection.setName(newName)) {
+            throw new IllegalArgumentException("The container collection could not be renamed.");
+        }
+
+        //save and log the change
+        saveInventoryChange(admin, "COLLECTION_RENAMED", "Renamed collection " + previousName + " to " + newName + " (ID " + collection.getCollectionID() + ")");
+    }
+
+    //R10: Allow Administrators to remove empty container collections.
+    public synchronized void removeContainerCollection(Member admin, ContainerCollection collection) {
+
+        requireAdmin(admin);
+
+        //verify that the collection belongs to the current laboratory
+        if(collection == null || collection.getParentRoom() == null || !currentLab.getRooms().contains(collection.getParentRoom()) || !collection.getParentRoom().getCollections().contains(collection)) {
+            throw new IllegalArgumentException("The selected container collection does not exist in the laboratory.");
+        }
+
+        //prevent deletion of collections containing containers
+        if(!collection.isEmpty()) {
+            throw new IllegalStateException("This container collection still contains containers. " + "Remove all containers before deleting the collection.");
+        }
+
+        //store information before deleting the collection
+        String collectionPath = collection.getPath();
+        int collectionID = collection.getCollectionID();
+
+        //use the existing inventory manager removal method
+        if(!inventoryManager.removeCollection(collection, admin.getStudentID())) {
+            throw new IllegalArgumentException( "The container collection could not be removed.");
+        }
+
+        //save and log the removal
+        saveInventoryChange(admin, "COLLECTION_REMOVED", "Removed empty collection " + collectionPath + " (ID " + collectionID + ")");
+    }
+
+    //R10: Allow Administrators to rename existing rooms.
+    public synchronized void renameRoom(Member admin, Room room, String name) {
+        requireAdmin(admin);
+
+        //verify that the room exists in the current laboratory
+        if(room == null || !currentLab.getRooms().contains(room)) {
+            throw new IllegalArgumentException( "The selected room does not exist in the laboratory.");
+        }
+
+        //validate the new room name
+        String newName = validateContainerName(name);
+        String previousName = room.getName();
+
+        if(previousName.equals(newName)) {
+            throw new IllegalArgumentException( "The room already has that name.");
+        }
+
+        //rename the room
+        if(!room.setName(newName)) {
+            throw new IllegalArgumentException( "The room could not be renamed.");
+        }
+
+        //save the updated inventory and log the operation
+        saveInventoryChange(admin, "ROOM_RENAMED", "Renamed room " + previousName + " to " + newName + " (ID " + room.getRoomID() + ")");
+    }
+
+    //R10: Allow Administrators to remove empty rooms.
+    public synchronized void removeRoom(Member admin, Room room) {
+        requireAdmin(admin);
+
+        //verify that the room exists in the current laboratory
+        if(room == null || !currentLab.getRooms().contains(room)) {
+            throw new IllegalArgumentException( "The selected room does not exist in the laboratory.");
+        }
+
+        //prevent removal of rooms that contain collections or containers
+        if(!room.isEmpty()) {
+            throw new IllegalStateException( "This room contains containers or container collections. " + "Remove them before deleting the room.");
+        }
+
+        //save the room information before deletion
+        String roomPath = room.getPath();
+        int roomID = room.getRoomID();
+
+        //remove the room using the existing inventory manager
+        if(!inventoryManager.removeRoom(room, admin.getStudentID())) {
+            throw new IllegalArgumentException( "The room could not be removed.");
+        }
+
+        //save the updated inventory and log the removal
+        saveInventoryChange(admin, "ROOM_REMOVED", "Removed empty room " + roomPath + " (ID " + roomID + ")");
+    }
+
 
     //R4.5: The system shall record the selected item as checked out when the User confirms a valid checkout.
     //R4.6: The system shall associate the recorded checkout with the Student ID of the User performing the action.
@@ -510,8 +637,7 @@ public class AppController {
         }
 
         //save the updated inventory and record the action in the change log
-        saveInventoryChange(member, "ITEM_CHECKED_OUT", "Checked out " + item.getName()
-                + " (ID " + item.getItemID() + ") to Student ID " + member.getStudentID());
+        saveInventoryChange(member, "ITEM_CHECKED_OUT", "Checked out " + item.getName() + " (ID " + item.getItemID() + ") to Student ID " + member.getStudentID());
     }
 
     //R4.14: The system shall remove the selected item's checked-out status when the User confirms a valid check-in.
@@ -538,8 +664,7 @@ public class AppController {
         }
 
         //save the updated inventory and record the action in the change log
-        saveInventoryChange(member, "ITEM_CHECKED_IN", "Checked in " + item.getName()
-                + " (ID " + item.getItemID() + ") previously held by Student ID " + previousHolder);
+        saveInventoryChange(member, "ITEM_CHECKED_IN", "Checked in " + item.getName() + " (ID " + item.getItemID() + ") previously held by Student ID " + previousHolder);
     }
 
     //R6.2: The system shall allow Users to enter the required information for a new inventory item.
@@ -577,9 +702,7 @@ public class AppController {
         String itemUnit = unit.trim();
 
         //prevent decimal quantities for items measured in whole pieces
-        boolean discrete = itemUnit.equalsIgnoreCase("pieces")
-                || itemUnit.equalsIgnoreCase("tips")
-                || itemUnit.equalsIgnoreCase("units");
+        boolean discrete = itemUnit.equalsIgnoreCase("pieces") || itemUnit.equalsIgnoreCase("tips") || itemUnit.equalsIgnoreCase("units");
 
         if(discrete && quantity != Math.floor(quantity)) {
             throw new IllegalArgumentException("This unit requires a whole-number quantity.");
@@ -616,8 +739,7 @@ public class AppController {
         }
 
         //save the updated inventory and record the change
-        saveInventoryChange(member, "ITEM_ADDED", "Added consumable item " + item.getName()
-                + " (ID " + item.getItemID() + ") to " + container.getPath());
+        saveInventoryChange(member, "ITEM_ADDED", "Added consumable item " + item.getName() + " (ID " + item.getItemID() + ") to " + container.getPath());
 
         return item;
     }
@@ -661,8 +783,7 @@ public class AppController {
         }
 
         //save the updated inventory and record the change
-        saveInventoryChange(member, "ITEM_ADDED", "Added reusable item " + item.getName()
-                + " (ID " + item.getItemID() + ") to " + container.getPath());
+        saveInventoryChange(member, "ITEM_ADDED", "Added reusable item " + item.getName() + " (ID " + item.getItemID() + ") to " + container.getPath());
 
         return item;
     }
@@ -748,8 +869,7 @@ public class AppController {
         for (Item item : getAllItems()) {
             String name = item.getName() == null ? "" : item.getName();
             String path = item.getPath() == null ? "" : item.getPath();
-            if (name.toLowerCase(Locale.ROOT).contains(term)
-                    || path.toLowerCase(Locale.ROOT).contains(term)) {
+            if (name.toLowerCase(Locale.ROOT).contains(term) || path.toLowerCase(Locale.ROOT).contains(term)) {
                 matches.add(item);
             }
         }

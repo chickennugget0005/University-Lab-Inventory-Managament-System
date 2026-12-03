@@ -5,3 +5,7 @@
 "2026-12-01T23:27:35.824759-05:00","USER001","QUANTITY_CHANGED","Pipette Tips (ID 5) changed from 171.0 to 121.0 tips"
 "2026-12-02T18:10:32.838339-05:00","ADMIN001","CONTAINER_ADDED","Added container Test Shelf (ID 12) to Engineering Physics Propulsion Lab/Room 102/"
 "2026-12-02T18:12:06.217186700-05:00","ADMIN001","CONTAINER_REMOVED","Removed empty container Engineering Physics Propulsion Lab/Room 102/Test Shelf/ (ID 12)"
+"2026-12-02T18:23:15.692840-05:00","ADMIN001","ROOM_ADDED","Added room Room 103 (ID 13)"
+"2026-12-03T01:56:47.910937500-05:00","ADMIN001","COLLECTION_ADDED","Added collection Collection Test (ID 14) to Engineering Physics Propulsion Lab/Room 103/"
+"2026-12-03T03:18:54.498338100-05:00","ADMIN001","CONTAINER_ADDED","Added container Test Container (ID 15) to Engineering Physics Propulsion Lab/Room 103/Collection Test/"
+"2026-12-03T03:19:45.424190300-05:00","ADMIN001","ITEM_ADDED","Added reusable item Reusable Test Item (ID 16) to Engineering Physics Propulsion Lab/Room 103/Collection Test/Test Container/"

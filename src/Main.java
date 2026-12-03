@@ -8,12 +8,25 @@ import src.ui.LoginScreen;
 
 //Application entry point for the Swing client.
 public final class Main {
+    //Global UI scaling for touchscreen compatibility.
+    //1.00 = normal size
+    //1.25 = 125% size
+    //1.50 = 150% size
+    //2.00 = 200% size
+    //Change this value in the source code to adjust the interface.
+    private static final double UI_SCALE = 1.25;
+
     //Prevents instantiation of the application entry-point class.
     private Main() {
     }
     
     //Creates the controller and displays the login window on Swing's event thread.
     public static void main(String[] args) {
+        //Apply scaling before Swing initializes the GUI.
+        //At 1.00, leave the normal system display scaling unchanged.
+        if(UI_SCALE != 1.00) {
+            System.setProperty("sun.java2d.uiScale", Double.toString(UI_SCALE));
+        }
         // Build Swing components on the event-dispatch thread so UI events stay responsive.
         SwingUtilities.invokeLater(() -> {
             try {

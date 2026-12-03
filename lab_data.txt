@@ -1,12 +1,16 @@
-LAB|Engineering Physics Propulsion Lab|13
+LAB|Engineering Physics Propulsion Lab|17
 ROOM|1|Room 101
 COLLECTION|2|1|General Supplies
 CONTAINER|3|COLLECTION|2|Shelf A
 CONTAINER|4|ROOM|1|Bench 1
 ROOM|9|Room 102
 CONTAINER|10|ROOM|9|Fume Hood Cabinet
+ROOM|13|Room 103
+COLLECTION|14|13|Collection Test
+CONTAINER|15|COLLECTION|14|Test Container
 CONSUMABLE|5|3|Pipette Tips|Disposable pipette tips for sample transfer.|121.0|tips|125.0
 REUSABLE|8|3|Hot Plate||S12345|2026-11-30T10:15-05:00
 CONSUMABLE|6|4|Ethanol|Laboratory grade ethanol.|4.5|L|
 CONSUMABLE|12|4|Ethanol 2|Laboratory grade ethanol.|1.4|L|
 REUSABLE|11|10|Ring Stand|||
+REUSABLE|16|15|Reusable Test Item|Reusable Item Test||
