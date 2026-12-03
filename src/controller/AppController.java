@@ -797,6 +797,25 @@ public class AppController {
     public synchronized boolean changeQuantity(Member member, ConsumableItem item, double amount) {
         requireLogin(member);
 
+        //R5.6: Prevent decimal adjustments for discrete consumables.
+        if(item == null) {
+            throw new IllegalArgumentException("Select a consumable item first.");
+        }
+
+        String unit = item.getUnit() == null ? "" : item.getUnit().trim();
+
+        boolean discrete = unit.equalsIgnoreCase("pieces")
+                || unit.equalsIgnoreCase("tips")
+                || unit.equalsIgnoreCase("units");
+
+        if(discrete && Double.isFinite(amount)
+                && amount != Math.floor(amount)) {
+            throw new IllegalArgumentException(
+                    "This item is measured in " + unit
+                    + ". Quantity changes must be whole numbers.");
+        }
+
+
         //check for input errors before performing operation
         if(Double.isNaN(amount) || Double.isInfinite(amount) || amount == 0) {
             throw new IllegalArgumentException("Enter a positive or negative number to adjust the quantity by.");

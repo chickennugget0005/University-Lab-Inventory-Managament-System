@@ -1,2 +1,3 @@
 ADMIN001|Lab Administrator|true
 USER001|Student User|false
+2672525|Mario Gutierrez|true

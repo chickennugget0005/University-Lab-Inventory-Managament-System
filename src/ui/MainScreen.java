@@ -29,12 +29,52 @@ import java.util.ArrayList;
 import javax.swing.JComboBox;
 import javax.swing.JTextField;
 import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreePath;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
+import javax.swing.JList;
+import javax.swing.JPopupMenu;
+import javax.swing.JComponent;
+import javax.swing.KeyStroke;
+import javax.swing.AbstractAction;
+import javax.swing.SwingConstants;
+import javax.swing.UIManager;
+import javax.swing.Icon;
+import java.awt.Component;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.KeyEvent;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Map;
+import java.util.Enumeration;
+import java.util.List;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 //Main inventory workspace for authenticated members and administrators.
 public class MainScreen extends JFrame {
     private static final long serialVersionUID = 1L;
 
+    //Keep the same window and its tree alive after inventory changes.
+    private JTree tree;
+    private ItemDetailPanel detailPanel;
+    private JLabel footer;
+    private JPanel controls;
+    private JTextField searchField;
+    private JPopupMenu searchPopup;
+    private DefaultListModel<Item> searchMatches;
+    private JList<Item> searchResults;
+    private final AppController inventoryController;
+
     public MainScreen(Member member, AppController controller) {
+        this.inventoryController = controller;
         setTitle("ULIMS - Inventory");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -50,56 +90,12 @@ public class MainScreen extends JFrame {
         heading.setBorder(BorderFactory.createEmptyBorder(10, 12, 4, 12));
         
         // Use the same detail panel for search results and tree selections. This never needs to read inventory files
-        ItemDetailPanel detailPanel = new ItemDetailPanel();
-        SearchPanel searchPanel = new SearchPanel(controller, detailPanel);
+        detailPanel = new ItemDetailPanel();
 
-        //operational logic for quantity adjustment within the detail panel
-        //occurs when the adjust quantity button is pressed
-        detailPanel.addAdjustQuantityListener(event -> {
-            //sort out selected items that do not allow quantity adjustment
-            Item item = detailPanel.getItem();
-            if(!(item instanceof ConsumableItem)) {
-                return;
-            }
-
-            ConsumableItem consumable = (ConsumableItem) item;
-
-            //prompt the user for the adjustment to be made to quantity
-            String input = JOptionPane.showInputDialog(this, "Current Quantity: " + consumable.getQuantity() + " " + consumable.getUnit() + "\n\nEnter the amount to add (ex. 6.7) or remove (ex. -7.6):", "Adjust Quantity: " + consumable.getName(), JOptionPane.QUESTION_MESSAGE);
-            if(input == null) { //operation cancelled
-                return;
-            }
-
-            //attempt to parse user input as an adjustment amount
-            double amount;
-            try {
-                amount = Double.parseDouble(input.trim());
-            } catch (NumberFormatException e) {
-                JOptionPane.showMessageDialog(this, "The value you entered was not a number.", "Adjust Quantity", JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-
-            //attempt to perform the operation with a valid input
-            try {
-                boolean lowStock = controller.changeQuantity(member, consumable, amount);
-                
-                //notification of success
-                String message = consumable.getName() + " now has " + consumable.getQuantity() + " " + consumable.getUnit() + ".";
-
-                //append low stock indicator if necessary
-                if(lowStock) {
-                    message += "\n\nLOW STOCK: at or below the threshold of " + consumable.getLowStockThreshold() + " " + consumable.getUnit() + ".";
-                }
-
-                JOptionPane.showMessageDialog(this, message, "Adjust Quantity", JOptionPane.INFORMATION_MESSAGE);
-            } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
-                //display error messages for unsuccessful operations and the reasons for each error
-                JOptionPane.showMessageDialog(this, e.getMessage(), "Adjust Quantity", JOptionPane.ERROR_MESSAGE);
-            }
-
-            //refresh the GUI to reflect inventory changes
-            refresh(member, controller);
-        });
+        //Two separate quantity actions for consumable inventory items.
+        detailPanel.addQuantityChangeListeners(
+                event -> changeItemQuantity(member, controller, true),
+                event -> changeItemQuantity(member, controller, false));
 
 
         //operational logic for checking reusable items in and out
@@ -157,41 +153,146 @@ public class MainScreen extends JFrame {
             }
         });
 
-        //use the node's actual type to determine whether it can expand. (rooms, container collections, and containers get a folder icon, items get a file icon)
-        JTree tree = new JTree(new DefaultTreeModel(
-                buildTree(controller.getCurrentLab()), true));
+        //Hide Swing's standard left-side disclosure controls.
+        //Draw a chevron immediately after each room, collection, and container label.
+        UIManager.put("Tree.expandedIcon", new HiddenTreeIcon());
+        UIManager.put("Tree.collapsedIcon", new HiddenTreeIcon());
 
-        //show expand/collapse controls for every structural node
-        tree.setRootVisible(true);
-        tree.setShowsRootHandles(true);
+        tree = new JTree(new DefaultTreeModel(buildTree(controller.getCurrentLab()), true)) {
+            @Override
+            public Dimension getPreferredSize() {
+                //Leave space after the longest label for its adjacent chevron.
+                Dimension preferred = super.getPreferredSize();
+                return new Dimension(preferred.width + 52, preferred.height);
+            }
+
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+
+                //Place each chevron directly after its rendered label, not at
+                //the far right of the tree pane.
+                Rectangle visible = getVisibleRect();
+                if(visible.width <= 0) return;
+
+                Graphics2D g = (Graphics2D) graphics.create();
+                try {
+                    g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND,
+                            BasicStroke.JOIN_ROUND));
+                    for(int row = 0; row < getRowCount(); row++) {
+                        TreePath path = getPathForRow(row);
+                        if(path == null) continue;
+
+                        Rectangle bounds = getPathBounds(path);
+                        if(bounds == null || bounds.y + bounds.height < visible.y
+                                || bounds.y > visible.y + visible.height) continue;
+
+                        DefaultMutableTreeNode node =
+                                (DefaultMutableTreeNode) path.getLastPathComponent();
+                        if(!(node.getUserObject() instanceof InventoryNode)) continue;
+
+                        Object object = ((InventoryNode) node.getUserObject()).object;
+                        if(!(object instanceof Room)
+                                && !(object instanceof ContainerCollection)
+                                && !(object instanceof Container)) continue;
+
+                        //The row bounds include the folder icon and name.
+                        //Add a small gap so the chevron sits just to the right.
+                        int x = bounds.x + bounds.width + 26;
+                        int y = bounds.y + bounds.height / 2;
+
+                        //A dedicated, easily recognized touch target.
+                        Color background = UIManager.getColor("Tree.background");
+                        if(background == null) background = Color.WHITE;
+                        g.setColor(background);
+                        g.fillRoundRect(x - 17, y - 15, 34, 30, 8, 8);
+                        g.setColor(new Color(125, 135, 150));
+                        g.drawRoundRect(x - 17, y - 15, 34, 30, 8, 8);
+
+                        Color foreground = UIManager.getColor("Tree.textForeground");
+                        g.setColor(foreground == null ? Color.DARK_GRAY : foreground);
+                        //Closed: V (down). Open: inverted V (up).
+                        if(isExpanded(path)) {
+                            g.drawLine(x - 8, y + 4, x, y - 4);
+                            g.drawLine(x, y - 4, x + 8, y + 4);
+                        } else {
+                            g.drawLine(x - 8, y - 4, x, y + 4);
+                            g.drawLine(x, y + 4, x + 8, y - 4);
+                        }
+                    }
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+        //The laboratory name is displayed as a fixed heading instead of a node.
+        tree.setRootVisible(false);
+        tree.setShowsRootHandles(false);
+        tree.setToggleClickCount(0);
+        tree.setRowHeight(40);
+        tree.setFont(new Font("SansSerif", Font.PLAIN, 17));
 
         tree.addTreeSelectionListener(event -> {
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
-            if (node == null) return;
-            Object value = node.getUserObject();
-            if (value instanceof InventoryNode) {
-                Object object = ((InventoryNode) value).object;
-                if (object instanceof Item) detailPanel.setItem((Item) object);
-                else detailPanel.clear();
+            Object selected = selectedTreeObject();
+            if(selected instanceof Item) {
+                detailPanel.setItem((Item) selected);
+            } else {
+                detailPanel.clear();
             }
         });
-        //show the laboratory root, but leave rooms collapsed initially
-        tree.expandRow(0); // This has all the rooms collapsed intitially, so the user can expand them as needed.
-        // If you want to expand all rooms initially, you can use the following code instead:
-        // for (int index = 0; index < tree.getRowCount(); index++) tree.expandRow(index);
-        // TODO: Consider adding a "Expand All" button for convenience.
+
+        //A single tap on a structural label or its adjacent chevron
+        //expands/collapses that room, collection, or container.
+        tree.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                if(event.getClickCount() != 1 || !SwingUtilities.isLeftMouseButton(event)) return;
+
+                //Use the row's Y-position to include the chevron located
+                //immediately after the tree label.
+                int row = tree.getClosestRowForLocation(0, event.getY());
+                if(row < 0) return;
+                Rectangle bounds = tree.getRowBounds(row);
+                if(bounds == null || event.getY() < bounds.y
+                        || event.getY() >= bounds.y + bounds.height) return;
+
+                //Only the label and the chevron beside it are clickable.
+                //Tapping empty space farther right does not toggle the folder.
+                if(event.getX() < bounds.x
+                        || event.getX() > bounds.x + bounds.width + 45) return;
+
+                TreePath path = tree.getPathForRow(row);
+                if(path == null) return;
+                DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
+                if(!(node.getUserObject() instanceof InventoryNode)) return;
+                Object object = ((InventoryNode) node.getUserObject()).object;
+                if(object instanceof Room || object instanceof ContainerCollection || object instanceof Container) {
+                    tree.setSelectionPath(path);
+                    if(tree.isExpanded(path)) tree.collapsePath(path);
+                    else tree.expandPath(path);
+                    tree.repaint();
+                }
+            }
+        });
+
+        //Keep the invisible root expanded so rooms are visible but initially closed.
+        tree.expandPath(new TreePath(((DefaultMutableTreeNode)
+                tree.getModel().getRoot()).getPath()));
         JPanel treePanel = new JPanel(new BorderLayout());
         treePanel.setBorder(BorderFactory.createTitledBorder("Laboratory Structure"));
+        JLabel labName = new JLabel(controller.getCurrentLab().getName());
+        labName.setFont(new Font("SansSerif", Font.BOLD, 17));
+        labName.setBorder(BorderFactory.createEmptyBorder(7, 12, 9, 12));
+        treePanel.add(labName, BorderLayout.NORTH);
         treePanel.add(new JScrollPane(tree), BorderLayout.CENTER);
         treePanel.setPreferredSize(new Dimension(280, 400));
 
-        JSplitPane searchAndDetails = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, searchPanel, detailPanel);
-        searchAndDetails.setResizeWeight(0.48);
-        JSplitPane body = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, treePanel, searchAndDetails);
-        body.setResizeWeight(0.25);
+        //Search lives in the toolbar, freeing this space for the tree and item details.
+        JSplitPane body = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, treePanel, detailPanel);
+        body.setResizeWeight(0.45);
         add(body, BorderLayout.CENTER);
 
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
+        controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
 
         //R6.1: The system shall display the add-item interface when an authorized User selects the add-item function.
         JButton addItem = new JButton("Add Item");
@@ -200,24 +301,8 @@ public class MainScreen extends JFrame {
         });
         controls.add(addItem);
 
-        // R2.5: The system shall allow an authorized User to access ULIMS with Administrator-only functionalities disabled. 
-        // Check the Admin role again when opening an admin window, not only when drawing it.
-        // FINISH ASAP THE TWO SCREENS ARE PREVIEWS AND ARE NOT FINISHED
-        if (controller.hasAdminPermission(member)) {
-            JButton manage = new JButton("Manage Users (Preview)");
-            manage.addActionListener(event -> {
-                controller.requireAdmin(member);
-                new UserManagementScreen(controller, member).setVisible(true);
-            });
-            controls.add(manage);
-
-            JButton log = new JButton("Change Log (Preview)");
-            log.addActionListener(event -> {
-                controller.requireAdmin(member);
-                new ChangeLogScreen(controller, member).setVisible(true);
-            });
-            controls.add(log);
-
+        //Keep Add Item and Remove Item adjacent for administrators.
+        if(controller.hasAdminPermission(member)) {
             //add the item removal button only from the perspective of an admin
             JButton removeItem = new JButton("Remove Item");
             removeItem.addActionListener(event -> {
@@ -244,6 +329,29 @@ public class MainScreen extends JFrame {
                 refresh(member, controller);
             });
             controls.add(removeItem);
+
+        }
+
+        //Compact toolbar search with live results shown underneath the field.
+        installToolbarSearch();
+
+        // R2.5: The system shall allow an authorized User to access ULIMS with Administrator-only functionalities disabled. 
+        // Check the Admin role again when opening an admin window, not only when drawing it.
+        // FINISH ASAP THE TWO SCREENS ARE PREVIEWS AND ARE NOT FINISHED
+        if (controller.hasAdminPermission(member)) {
+            JButton manage = new JButton("Manage Users (Preview)");
+            manage.addActionListener(event -> {
+                controller.requireAdmin(member);
+                new UserManagementScreen(controller, member).setVisible(true);
+            });
+            controls.add(manage);
+
+            JButton log = new JButton("Change Log (Preview)");
+            log.addActionListener(event -> {
+                controller.requireAdmin(member);
+                new ChangeLogScreen(controller, member).setVisible(true);
+            });
+            controls.add(log);
 
             //R10.1: The system shall display container management functions only to Administrators.
             //R10.2: The system shall provide a container management interface.
@@ -272,7 +380,7 @@ public class MainScreen extends JFrame {
         header.add(controls, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
 
-        JLabel footer = new JLabel("  Inventory items: " + controller.getAllItems().size() + (controller.isDemoMode() ? " (temporary sample data; not saved)" : ""));
+        footer = new JLabel("  Inventory items: " + controller.getAllItems().size() + (controller.isDemoMode() ? " (temporary sample data; not saved)" : ""));
         footer.setBorder(BorderFactory.createEmptyBorder(6, 6, 8, 6));
         add(footer, BorderLayout.SOUTH);
 
@@ -283,22 +391,98 @@ public class MainScreen extends JFrame {
 
     }
 
-    // Build the real model hierarchy without relying on unfinished model toString methods.
+    //Build the hierarchy. Empty placeholders allow a disclosure control even for empty folders.
     private DefaultMutableTreeNode buildTree(Lab lab) {
         DefaultMutableTreeNode root = node(lab.getName(), lab);
-        for (Room room : lab.getRooms()) {
+        for(Room room : lab.getRooms()) {
             DefaultMutableTreeNode roomNode = node(room.getName(), room);
             root.add(roomNode);
-            for (ContainerCollection collection : room.getCollections()) {
+            for(ContainerCollection collection : room.getCollections()) {
                 DefaultMutableTreeNode collectionNode = node(collection.getName(), collection);
                 roomNode.add(collectionNode);
-                for (Container container : collection.getContainers()) addContainer(collectionNode, container);
+                for(Container container : collection.getContainers()) addContainer(collectionNode, container);
+                if(collectionNode.getChildCount() == 0) {
+                    collectionNode.add(node("(No containers)", null));
+                }
             }
-            for (Container container : room.getContainers()) addContainer(roomNode, container);
+            for(Container container : room.getContainers()) addContainer(roomNode, container);
+            if(roomNode.getChildCount() == 0) {
+                roomNode.add(node("(Empty room)", null));
+            }
         }
+        if(root.getChildCount() == 0) root.add(node("(No rooms)", null));
         return root;
     }
 
+    private static String formatQuantity(double quantity) {
+        return java.math.BigDecimal.valueOf(quantity).stripTrailingZeros().toPlainString();
+    }
+
+    //R5: Let members add or remove consumable quantities without signed input.
+    private void changeItemQuantity(Member member, AppController controller, boolean adding) {
+        Item selected = detailPanel.getItem();
+        if(!(selected instanceof ConsumableItem)) {
+            return;
+        }
+
+        ConsumableItem item = (ConsumableItem) selected;
+        String unit = item.getUnit() == null ? "" : item.getUnit().trim();
+        boolean wholeNumberUnit = unit.equalsIgnoreCase("pieces")
+                || unit.equalsIgnoreCase("tips")
+                || unit.equalsIgnoreCase("units");
+
+        String action = adding ? "Add Quantity" : "Remove Quantity";
+        JTextField amountField = new JTextField(12);
+
+        JPanel form = new JPanel(new GridLayout(3, 1, 0, 8));
+        form.add(new JLabel("Current stock: " + formatQuantity(item.getQuantity()) + " " + unit));
+        form.add(new JLabel("Quantity to " + (adding ? "add" : "remove") + " (" + unit + ")"
+                + (wholeNumberUnit ? " — whole numbers only:" : " — decimals allowed:")));
+        form.add(amountField);
+
+        int choice = JOptionPane.showConfirmDialog(this, form, action + " — " + item.getName(),
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if(choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        try {
+            double quantity = Double.parseDouble(amountField.getText().trim());
+            if(!Double.isFinite(quantity) || quantity <= 0) {
+                throw new IllegalArgumentException("Enter a number greater than zero.");
+            }
+            if(wholeNumberUnit && quantity != Math.floor(quantity)) {
+                throw new IllegalArgumentException(
+                        "This item is measured in " + unit + ". Enter a whole number, not a decimal.");
+            }
+            if(!adding && quantity > item.getQuantity()) {
+                throw new IllegalArgumentException("Only " + formatQuantity(item.getQuantity()) + " "
+                        + unit + " are available. You cannot remove more than is in stock.");
+            }
+
+            //AppController applies the same unit and stock validation.
+            boolean lowStock = controller.changeQuantity(member, item,
+                    adding ? quantity : -quantity);
+
+            String message = "Successfully " + (adding ? "added " : "removed ")
+                    + formatQuantity(quantity) + " " + unit + ".\n\nNew quantity: "
+                    + formatQuantity(item.getQuantity()) + " " + unit + ".";
+            if(lowStock) {
+                message += "\n\nLOW STOCK: at or below the threshold of "
+                        + formatQuantity(item.getLowStockThreshold()) + " " + unit + ".";
+            }
+            JOptionPane.showMessageDialog(this, message, action, JOptionPane.INFORMATION_MESSAGE);
+            refresh(member, controller);
+
+        } catch(NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this,
+                    wholeNumberUnit ? "Enter a valid whole number." : "Enter a valid number.",
+                    action, JOptionPane.ERROR_MESSAGE);
+        } catch(IllegalArgumentException | IllegalStateException | SecurityException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), action,
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
 
     //R6.1: The system shall display the add-item interface when an authorized User selects the add-item function.
     //R6.2: The system shall allow Users to enter the required information for a new inventory item.
@@ -307,38 +491,24 @@ public class MainScreen extends JFrame {
     //R6.5: The system shall provide a unit field next to the quantity field for entering a unit of measurement.
     //R6.8: The system shall allow Users to establish an optional low-stock threshold when adding an item.
     private void addItem(Member member, AppController controller) {
-        //gather all available containers in the laboratory
-        ArrayList<Container> containers = new ArrayList<>();
-
-        for(Room room : controller.getCurrentLab().getRooms()) {
-            for(Container container : room.getContainers()) {
-                containers.add(container);
-            }
-
-            for(ContainerCollection collection : room.getCollections()) {
-                for(Container container : collection.getContainers()) {
-                    containers.add(container);
-                }
-            }
-        }
-
-        //verify that a storage container exists
-        if(containers.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "No containers exist in the laboratory. An Administrator must create a container first.", "Add Item", JOptionPane.ERROR_MESSAGE);
+        //Select the destination directly in the tree before adding an item.
+        Object selected = selectedTreeObject();
+        if(!(selected instanceof Container)) {
+            JOptionPane.showMessageDialog(this,
+                    "Select a container in the inventory tree, then press Add Item.",
+                    "Add Item", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
+        Container selectedContainer = (Container) selected;
 
         //initialize item information fields
         JComboBox<String> itemType = new JComboBox<>(new String[]{"Consumable", "Reusable"});
         JTextField itemName = new JTextField();
         JTextField itemDescription = new JTextField();
 
-        //create the container selection list
-        JComboBox<String> containerSelection = new JComboBox<>();
-
-        for(Container container : containers) {
-            containerSelection.addItem(container.getPath() + " (ID " + container.getContainerID() + ")");
-        }
+        //The destination is the container already selected in the tree.
+        JLabel selectedLocation = new JLabel(selectedContainer.getPath());
+        selectedLocation.setToolTipText(selectedContainer.getPath());
 
         //initialize quantity and unit fields
         JTextField itemQuantity = new JTextField();
@@ -372,7 +542,7 @@ public class MainScreen extends JFrame {
         form.add(itemDescription);
 
         form.add(new JLabel("Storage Container:"));
-        form.add(containerSelection);
+        form.add(selectedLocation);
 
         form.add(new JLabel("Quantity and Unit:"));
         form.add(quantityPanel);
@@ -390,7 +560,6 @@ public class MainScreen extends JFrame {
 
         //attempt to create the item using the entered information
         try {
-            Container selectedContainer = containers.get(containerSelection.getSelectedIndex());
 
             if(itemType.getSelectedItem().equals("Consumable")) {
                 //verify that an initial quantity was entered
@@ -722,16 +891,232 @@ public class MainScreen extends JFrame {
     }
 
 
-    //refresh the screen with the latest state of the inventory
+    //Keep the same window, restore expanded folders by stable object IDs,
+    //and restore selection after updating the model.
     private void refresh(Member member, AppController controller) {
-        dispose();
-        new MainScreen(member, controller).setVisible(true);
+        Set<String> expandedKeys = new HashSet<>();
+        String selectedKey = objectKey(selectedTreeObject());
+        DefaultMutableTreeNode oldRoot = (DefaultMutableTreeNode) tree.getModel().getRoot();
+        Enumeration<?> oldNodes = oldRoot.preorderEnumeration();
+        while(oldNodes.hasMoreElements()) {
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) oldNodes.nextElement();
+            TreePath path = new TreePath(node.getPath());
+            if(tree.isExpanded(path)) {
+                expandedKeys.add(objectKey(((InventoryNode) node.getUserObject()).object));
+            }
+        }
+
+        DefaultMutableTreeNode newRoot = buildTree(controller.getCurrentLab());
+        tree.setModel(new DefaultTreeModel(newRoot, true));
+        tree.expandPath(new TreePath(newRoot.getPath()));
+        TreePath selectedPath = null;
+        Enumeration<?> newNodes = newRoot.preorderEnumeration();
+        while(newNodes.hasMoreElements()) {
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) newNodes.nextElement();
+            String key = objectKey(((InventoryNode) node.getUserObject()).object);
+            TreePath path = new TreePath(node.getPath());
+            if(expandedKeys.contains(key)) tree.expandPath(path);
+            if(selectedKey != null && selectedKey.equals(key)) selectedPath = path;
+        }
+        if(selectedPath != null) {
+            tree.setSelectionPath(selectedPath);
+            Object value = ((InventoryNode) ((DefaultMutableTreeNode)
+                    selectedPath.getLastPathComponent()).getUserObject()).object;
+            if(value instanceof Item) detailPanel.setItem((Item) value);
+            else detailPanel.clear();
+        } else {
+            tree.clearSelection();
+            detailPanel.clear();
+        }
+        footer.setText("  Inventory items: " + controller.getAllItems().size()
+                + (controller.isDemoMode() ? " (temporary sample data; not saved)" : ""));
+        tree.revalidate();
+        tree.repaint();
+    }
+
+    private Object selectedTreeObject() {
+        if(tree == null) return null;
+        DefaultMutableTreeNode selected = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
+        if(selected != null && selected.getUserObject() instanceof InventoryNode) {
+            return ((InventoryNode) selected.getUserObject()).object;
+        }
+        return null;
+    }
+
+    //Stable keys survive renames and reconstructed tree nodes.
+    private String objectKey(Object object) {
+        if(object instanceof Lab) return "LAB";
+        if(object instanceof Room) return "ROOM:" + ((Room) object).getRoomID();
+        if(object instanceof ContainerCollection) return "COLLECTION:" + ((ContainerCollection) object).getCollectionID();
+        if(object instanceof Container) return "CONTAINER:" + ((Container) object).getContainerID();
+        if(object instanceof Item) return "ITEM:" + ((Item) object).getItemID();
+        return null;
+    }
+
+    //Install a compact search field. The permanent SearchPanel is no longer needed.
+    private void installToolbarSearch() {
+        JButton searchButton = new JButton("Search");
+        searchField = new JTextField(17);
+        searchField.setVisible(false);
+        searchPopup = new JPopupMenu();
+        searchPopup.setFocusable(false);
+        searchMatches = new DefaultListModel<>();
+        searchResults = new JList<>(searchMatches);
+        searchResults.setVisibleRowCount(7);
+        searchResults.setFixedCellHeight(35);
+        searchResults.setFont(new Font("SansSerif", Font.PLAIN, 16));
+        searchResults.setFocusable(false);
+        searchResults.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value,
+                    int index, boolean isSelected, boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if(value instanceof Item) {
+                    Item item = (Item) value;
+                    setText(item.getName() + " — " + item.getPath());
+                    setToolTipText(item.getPath());
+                }
+                return this;
+            }
+        });
+        searchResults.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                int index = searchResults.locationToIndex(event.getPoint());
+                if(index >= 0 && searchResults.getCellBounds(index, index).contains(event.getPoint())) {
+                    chooseSearchItem(searchMatches.get(index));
+                }
+            }
+        });
+
+        searchField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { updateSearchSuggestions(); }
+            @Override public void removeUpdate(DocumentEvent e) { updateSearchSuggestions(); }
+            @Override public void changedUpdate(DocumentEvent e) { updateSearchSuggestions(); }
+        });
+        //Keyboard support as well as touch support.
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "nextSearchResult");
+        searchField.getActionMap().put("nextSearchResult", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                if(!searchMatches.isEmpty()) {
+                    int next = Math.min(searchResults.getSelectedIndex() + 1, searchMatches.size() - 1);
+                    searchResults.setSelectedIndex(next);
+                    searchResults.ensureIndexIsVisible(next);
+                }
+            }
+        });
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), "previousSearchResult");
+        searchField.getActionMap().put("previousSearchResult", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                if(!searchMatches.isEmpty()) {
+                    int previous = Math.max(0, searchResults.getSelectedIndex() - 1);
+                    searchResults.setSelectedIndex(previous);
+                    searchResults.ensureIndexIsVisible(previous);
+                }
+            }
+        });
+        searchField.addActionListener(event -> {
+            if(!searchMatches.isEmpty()) {
+                int index = Math.max(0, searchResults.getSelectedIndex());
+                chooseSearchItem(searchMatches.get(index));
+            }
+        });
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "closeSearch");
+        searchField.getActionMap().put("closeSearch", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) { closeSearch(); }
+        });
+        searchButton.addActionListener(event -> {
+            if(searchField.isVisible()) {
+                closeSearch();
+            } else {
+                searchField.setVisible(true);
+                controls.revalidate();
+                controls.repaint();
+                searchField.requestFocusInWindow();
+            }
+        });
+        controls.add(searchButton);
+        controls.add(searchField);
+    }
+
+    private void updateSearchSuggestions() {
+        if(!searchField.isVisible()) return;
+        String query = searchField.getText().trim();
+        searchPopup.setVisible(false);
+        searchPopup.removeAll();
+        searchMatches.clear();
+        if(query.isEmpty()) return;
+
+        List<Item> matches;
+        try {
+            matches = inventoryController.searchItems(query);
+        } catch(RuntimeException error) {
+            JLabel message = new JLabel("Search could not be completed.");
+            message.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+            searchPopup.add(message);
+            searchPopup.show(searchField, 0, searchField.getHeight());
+            return;
+        }
+        if(matches.isEmpty()) {
+            JLabel message = new JLabel("No items match that name or location.");
+            message.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+            searchPopup.add(message);
+        } else {
+            for(Item item : matches) searchMatches.addElement(item);
+            searchResults.setSelectedIndex(0);
+            JScrollPane scroll = new JScrollPane(searchResults);
+            scroll.setPreferredSize(new Dimension(470, Math.min(matches.size(), 7) * 35 + 8));
+            searchPopup.add(scroll);
+        }
+        searchPopup.show(searchField, 0, searchField.getHeight());
+        searchField.requestFocusInWindow();
+    }
+
+    private void chooseSearchItem(Item item) {
+        if(item == null) return;
+        closeSearch();
+        DefaultMutableTreeNode root = (DefaultMutableTreeNode) tree.getModel().getRoot();
+        Enumeration<?> nodes = root.preorderEnumeration();
+        while(nodes.hasMoreElements()) {
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) nodes.nextElement();
+            Object object = ((InventoryNode) node.getUserObject()).object;
+            if(object instanceof Item && ((Item) object).getItemID() == item.getItemID()) {
+                TreePath path = new TreePath(node.getPath());
+                tree.expandPath(path.getParentPath());
+                tree.setSelectionPath(path);
+                tree.scrollPathToVisible(path);
+                detailPanel.setItem((Item) object);
+                return;
+            }
+        }
+        JOptionPane.showMessageDialog(this, "That item is no longer available in the inventory.",
+                "Search Inventory", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void closeSearch() {
+        searchPopup.setVisible(false);
+        searchField.setText("");
+        searchField.setVisible(false);
+        controls.revalidate();
+        controls.repaint();
+    }
+
+    //Suppress Swing's native left-side +/- icons without changing folder/item icons.
+    private static class HiddenTreeIcon implements Icon {
+        @Override public int getIconWidth() { return 0; }
+        @Override public int getIconHeight() { return 0; }
+        @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            //Expansion controls are painted immediately after each folder label.
+        }
     }
 
     private void addContainer(DefaultMutableTreeNode parent, Container container) {
         DefaultMutableTreeNode containerNode = node(container.getName(), container);
         parent.add(containerNode);
         for (Item item : container.getItems()) containerNode.add(node(item.getName(), item));
+        if(containerNode.getChildCount() == 0) {
+            containerNode.add(node("(No items)", null));
+        }
     }
     
     //create inventory tree nodes with the correct folder or file behavior

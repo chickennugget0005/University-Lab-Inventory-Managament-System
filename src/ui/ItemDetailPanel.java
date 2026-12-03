@@ -1,4 +1,3 @@
-
 package src.ui;
 
 import java.awt.BorderLayout;
@@ -27,7 +26,8 @@ public class ItemDetailPanel extends JPanel {
     /** Displays the selected item's read-only details. */
     private final JTextArea detailArea;
 
-    private final JButton adjustQuantityButton;
+    private final JButton addQuantityButton;
+    private final JButton removeQuantityButton;
     private final JButton checkInButton;
     private final JButton checkOutButton;
     private JPanel actions;
@@ -52,18 +52,19 @@ public class ItemDetailPanel extends JPanel {
         detailArea.setFont(new Font("SansSerif", Font.PLAIN, 13));
         add(new JScrollPane(detailArea), BorderLayout.CENTER);
 
-        //initialize button for quantity changes in consumable items
-        adjustQuantityButton = new JButton("Adjust Quantity");
+        //Separate actions eliminate positive/negative signs for stock changes.
+        addQuantityButton = new JButton("Add Quantity");
+        removeQuantityButton = new JButton("Remove Quantity");
 
-        //initialize separate buttons for checking reusable items in and out
+        //Check-in and check-out remain available for reusable items only.
         checkInButton = new JButton("Check In");
         checkOutButton = new JButton("Check Out");
 
         actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        actions.add(adjustQuantityButton);
+        actions.add(addQuantityButton);
+        actions.add(removeQuantityButton);
         actions.add(checkInButton);
         actions.add(checkOutButton);
-
         add(actions, BorderLayout.SOUTH);
 
         clear();
@@ -82,18 +83,18 @@ public class ItemDetailPanel extends JPanel {
 
         currenItem = item;
 
-        //only show quantity adjustments for consumable items
-        adjustQuantityButton.setVisible(item instanceof ConsumableItem);
+        //Only consumables allow quantity adjustment.
+        addQuantityButton.setVisible(item instanceof ConsumableItem);
+        removeQuantityButton.setVisible(item instanceof ConsumableItem);
 
         //R4.1: The system shall provide an item checkout interface accessible to authorized Users.
         //R4.11: The system shall provide an item check-in interface accessible to authorized Users.
         checkInButton.setVisible(item instanceof ReusableItem);
         checkOutButton.setVisible(item instanceof ReusableItem);
 
-        //enable the correct button based on the selected item's status
+        //Enable the correct button for the selected reusable item's state.
         if(item instanceof ReusableItem) {
             ReusableItem reusable = (ReusableItem) item;
-
             if(reusable.isCheckedOut()) {
                 checkInButton.setEnabled(true);
                 checkOutButton.setEnabled(false);
@@ -104,9 +105,7 @@ public class ItemDetailPanel extends JPanel {
         }
 
         titleLabel.setText(item.getName());
-
         StringBuilder details = new StringBuilder();
-
         details.append("Location: ").append(item.getPath()).append("\n");
         details.append("ID: ").append(item.getItemID()).append("\n");
         details.append("Description: ")
@@ -116,16 +115,15 @@ public class ItemDetailPanel extends JPanel {
 
         if(item instanceof ConsumableItem) {
             ConsumableItem consumable = (ConsumableItem) item;
-
             details.append("Type: Consumable\n");
-            details.append("Quantity: ").append(consumable.getQuantity())
+            details.append("Quantity: ")
+                    .append(java.math.BigDecimal.valueOf(consumable.getQuantity())
+                            .stripTrailingZeros().toPlainString())
                     .append(" ").append(consumable.getUnit()).append("\n");
 
         } else if(item instanceof ReusableItem) {
             ReusableItem reusable = (ReusableItem) item;
-
             details.append("Type: Reusable\n");
-
             if(reusable.isCheckedOut()) {
                 details.append("Status: Checked Out\n");
                 details.append("Holder ID: ").append(reusable.getHolderID()).append("\n");
@@ -133,13 +131,11 @@ public class ItemDetailPanel extends JPanel {
             } else {
                 details.append("Status: Available\n");
             }
-
         } else {
             details.append("Type: Item\n");
         }
 
         detailArea.setText(details.toString());
-
         revalidate();
         repaint();
     }
@@ -147,14 +143,12 @@ public class ItemDetailPanel extends JPanel {
     /** Clears the item details and restores the empty-state message. */
     public void clear() {
         currenItem = null;
-
-        adjustQuantityButton.setVisible(false);
+        addQuantityButton.setVisible(false);
+        removeQuantityButton.setVisible(false);
         checkInButton.setVisible(false);
         checkOutButton.setVisible(false);
-
         titleLabel.setText("No item selected");
         detailArea.setText("Select an item to view its details.");
-
         revalidate();
         repaint();
     }
@@ -164,9 +158,10 @@ public class ItemDetailPanel extends JPanel {
         return currenItem;
     }
 
-    //have an action listener set up for quantity changes
-    public void addAdjustQuantityListener(ActionListener listener) {
-        adjustQuantityButton.addActionListener(listener);
+    //Connect the separate add and remove buttons to their controller actions.
+    public void addQuantityChangeListeners(ActionListener addListener, ActionListener removeListener) {
+        addQuantityButton.addActionListener(addListener);
+        removeQuantityButton.addActionListener(removeListener);
     }
 
     //have an action listener set up for checking in reusable items
@@ -184,5 +179,4 @@ public class ItemDetailPanel extends JPanel {
         checkInButton.addActionListener(listener);
         checkOutButton.addActionListener(listener);
     }
-
 }
